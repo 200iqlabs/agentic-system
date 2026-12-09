@@ -1,0 +1,38 @@
+---
+description: "Karta działu {{NAME}} — po co dział istnieje, co do niego należy, ludzie i role, procesy, systemy zewnętrzne i gdzie leżą decyzje; otwórz, gdy pytanie dotyczy działu jako całości — stan jest w status.md, mapa plików w catalog.md."
+updated: {{DATE}}
+review: kwartalnie — i przy każdej zmianie zakresu, ludzi, procesów albo systemów działu
+---
+
+# {{NAME}} — karta działu
+
+## Cel
+
+{{GOAL}}
+
+## Zakres i granice
+
+## Marka
+
+Dział nie wskazuje jeszcze marki. Gdy pisze na zewnątrz, wpisz tu odsyłacz do jej wytycznych; markę Firmy podaje jej profil (`data/company.md` w folderze Firmy).
+
+## Ludzie i role
+
+Zmiany reguł działu zatwierdza rola wpisana w polu `covering_role` w [`rules.yaml`](rules.yaml): `{{OWNER_ROLE}}`. Walidator magazynów sprawdza ją w rejestrze osób, a wartość `unsettled` (roli jeszcze nie ustalono) zgłasza ostrzeżeniem, dopóki nie ustali jej blok onboardingu działu „osoby i role”. Osoby działu i ich role zbiera blok onboardingu działu „osoby i role” (`/sa-onboarding {{NAME}}`); każda osoba ma wpis w rejestrze osób Firmy, a tu tylko to, co robi w dziale.
+
+## Procesy
+
+{{#PROCESSES}}
+Procesy działu, zadeklarowane w [`box.yaml`](box.yaml) pod kluczem `processes`: {{PROCESSES_TEXT}}. Skill procesu nazywa się `{{PREFIX}}-<proces>-<praca>`.
+{{/PROCESSES}}
+{{^PROCESSES}}
+Dział nie deklaruje jeszcze procesów — klucz `processes` w [`box.yaml`](box.yaml) czeka na mapę procesów działu.
+{{/PROCESSES}}
+
+## Systemy zewnętrzne
+
+System rekordu działu nie jest jeszcze ustalony.
+
+## Decyzje
+
+Decyzje działu mają jeden dom: swoje pliki w `decisions/`, a ich spis to widok `data/rejestr-decyzji.md`, który generuje narzędzie decyzji — oba powstają z pierwszą decyzją działu.

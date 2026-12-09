@@ -1,0 +1,79 @@
+# The size limits of the files an agent reads — the one home of
+# their numbers, patterns and what to do after an overrun. Read by check #35 (`file-size`) of
+# tools/context-lint/lint.py through `file_size:` in config.yaml. Description of the check, the
+# table of limits and the way to clean up: tools/context-lint/README.md → "The size limits of the
+# files an agent reads". A limit that turns out too tight or too loose is one number here.
+
+# Why: an overrun is an ERROR, and so that the cleanup is planned before it becomes one, a file from
+# this share of its limit up is reported as a WARN.
+warn_at: 0.9
+
+# Why: after an overrun the cleanup goes down to this share of the limit and no further — enough
+# room to grow without the cleanup returning every day (clean properly, do not
+# take off one record). The finding names the number of bytes.
+clean_to: 0.7
+
+# Why: kinds of files with a limit of their own, the first that matches takes the file. `files` and
+# `exclude` are paths from the root: `**/` any depth of directories (none included), `**` anything,
+# `*` inside one name. Size is counted in bytes as git stores the file (a CRLF as one line break).
+kinds:
+  - id: registry-index
+    files: [registry/task-index.md]
+    max: 100000
+    reason: "indeks rejestru czytany filtrem, nie w całości; rozmiar ponad limit znaczy, że do indeksu wchodzą pozycje zamknięte i nieaktualne"
+    cleanup: "pozycje zamknięte i nieaktualne wychodzą z indeksu do widoku czytanego tylko przez skrypt — zmiana generatora (tools/tasks/regen.py, tools/decisions/), nie pliku wynikowego; agent czyta indeks filtrem"
+  - id: decision-register-view
+    files: ["**/rejestr-decyzji.md"]
+    max: 100000
+    reason: "widok rejestru decyzji encji; agent czyta go wyszukiwaniem, ale rośnie z każdą decyzją"
+    cleanup: "widok generowany odchudza się w generatorze (wiersz to tytuł i status, decyzje zastąpione, wycofane i wykonane poza widokiem), nie w pliku; rejestr pisany ręcznie przechodzi na pliki decyzji i widok generowany albo dzieli się na część czynną i archiwum"
+  - id: index
+    files: ["**/_index.md"]
+    max: 30000
+    reason: "indeks zakresu czytany w całości na początku pracy w encji (protokół indeksów); ponad limit przestaje być spisem treści (p90 indeksów 16.10: 28 619 bajtów)"
+    cleanup: "indeks wylicza zawartość, nie historię: wiersze plików zamkniętych wychodzą; indeks podfolderu z tabelą przebiegów dzieli się na indeksy podfolderów (jedna runda to jeden folder z własnym indeksem), a wyniki tabelaryczne idą do runs.jsonl albo raportu rundy"
+  - id: catalog
+    files: ["**/catalog.md"]
+    max: 50000
+    reason: "mapa plików encji czytana fragmentami, ale rośnie z każdym plikiem; katalogów ponad 50 kB nikt nie czytał w całości (0 z 54 odczytów, pomiar 16.10)"
+    cleanup: "część ręczna to krótka mapa; opis pliku do 200 znaków (sprawdzenie #34), folder jako jeden wpis zamiast pliku po pliku (catalog_exclude_dirs), wpisy plików zamkniętych wychodzą, bo opis jest w nagłówku pliku"
+  - id: status
+    files: ["**/status.md"]
+    max: 20000
+    reason: "tablica stanu czytana w całości przed pracą w encji; osłona bajtowa obok sprawdzeń #8 (80 linii), #16 i #17 — największa dziś ma 13 466 bajtów"
+    cleanup: "zamknięte wiersze idą do status_archive.md (/sa-close-session), wiersz zamknięty to nagłówek do 300 znaków z odsyłaczem do data/"
+  - id: task
+    files: ["**/tasks/*.md"]
+    exclude: ["**/tasks/_archive/**", "**/tasks/_*.md"]
+    max: 40000
+    reason: "żywe zadanie czyta w całości agent, który je podejmuje; zadanie jest nagłówkiem, celem i zakresem, nie dziennikiem prac"
+    cleanup: "protokół prac, pomiary i notatki z wykonania idą do data/<temat>/ encji zadania z odsyłaczem; decyzje do plików decyzji; zadanie zamknięte do archiwum"
+
+# Why: files that have no limit and the reason for each; exempt is judged before kinds, so a sealed
+# directory is not measured whatever its files are called.
+exempt:
+  - files: ["**/output/**", "**/archive/**", "**/communication/**", "inbox/**", "scratch/**"]
+    reason: "materiał zapieczętowany albo przyjmowany skryptem, nieczytany domyślnie (rdzeń → Entity Context Management)"
+  - files: ["**/status_archive.md", "**/*transkrypt*", "**/*transcript*", "**/zrodla/**"]
+    reason: "nieczytane domyślnie albo czytane wyszukiwaniem: archiwum zamkniętych wierszy, transkrypty, teksty źródłowe"
+  - files: [registry/decisions/_index.md]
+    reason: "indeks serii numerów decyzji czytają wyłącznie skrypty (przenumerowanie po kolizji w synchronizacji gita, narzędzie numeru decyzji), a numer zastąpionej lub wycofanej decyzji dalej jest zajęty, więc wiersz każdej zostaje; agent czyta decyzje poleceniem `decisions.py list`"
+  - files: ["outputs/**"]
+    reason: "analizy agentów nie są kontekstem (rdzeń → Context Files & Data Storage Rules, reguła 4); czytane sekcjami narzędziem drzewa nagłówków"
+
+# Why: every other readable text file has the general limit, so that a new kind of large file does
+# not go unnoticed. A file on the list of long files (`long_by_nature`) is declared long by nature —
+# read by a script, not by the agent — and is not measured here: the list has its one home in that rule.
+catch_all:
+  id: catch-all
+  max: 100000
+  extensions: [.md, .yaml, .yml, .txt]
+  long_by_nature: .claude/rules/long-files.md
+  reason: "plik wiedzy, który agent otwiera, a który nie ma własnego limitu; 100 kB to próg pliku długiego z reguły rdzenia (Long Files)"
+  cleanup: "podziel na notatkę (wniosek, decyzje, spis, do około 30 kB) i szczegóły w plikach obok czytanych sekcjami; surowy materiał do archive/; plik długi z natury i czytany skryptem dopisz do .claude/rules/long-files.md z powodem w commicie"
+
+# Why: a file that is over its limit today and has a task that cleans it. Reported as a WARN with its
+# numbers in every run, so the debt stays visible without the linter being red over work that has its
+# own task. An entry with no reason or no task is ignored (the file is judged by its limit); an entry
+# whose file fits now is reported, to be dropped.
+known_exceedances: []   # konfiguracja startowa: znane przekroczenia dopisuje wdrożenie, każde z zadaniem, które je sprząta

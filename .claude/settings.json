@@ -1,0 +1,195 @@
+{
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": [
+      "Bash(tools/py:*)",
+      "Bash(./tools/py:*)",
+      "Bash(bash tools/*)",
+      "Bash(sh tools/*)",
+      "Bash(./tools/sync-skills.sh*)",
+      "Bash(tools/sync-skills.sh*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git mv:*)",
+      "Bash(git fetch:*)",
+      "Bash(git pull:*)"
+    ],
+    "ask": [
+      "Bash(rm *)",
+      "Bash(rmdir *)",
+      "Bash(git commit *--no-verify*)",
+      "Bash(git commit -n*)"
+    ]
+  },
+  "AUTO": {
+    "about": "Generated block — not edited by hand. The first hook groups of each event, as counted under `groups` here, and the keys named under `keys` are written by settings.py from the files under `sources`: change those and run its `build`. Hook groups of your own go after the generated ones; every other key of this file is yours.",
+    "sources": [
+      "tools/settings/foundation.json"
+    ],
+    "groups": [
+      {
+        "event": "SessionStart",
+        "count": 5
+      },
+      {
+        "event": "PostToolUse",
+        "count": 2
+      },
+      {
+        "event": "UserPromptSubmit",
+        "count": 4
+      },
+      {
+        "event": "ConfigChange",
+        "count": 1
+      }
+    ],
+    "keys": [],
+    "sha256": "998f1e936dcb0725fe8b77fbc595e422d00c808e50ddfd9a0bcc037da4cfcd43"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "TOOLS_PY_REMEMBER=1 \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/context-graph/graph.py\" stats --line --root \"${CLAUDE_PROJECT_DIR:-.}\"",
+            "timeout": 35
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "TOOLS_PY_REMEMBER=1 \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/settings/config_guard.py\" snapshot",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "TOOLS_PY_REMEMBER=1 \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/hooks/deadline.py\" --budget 10 --what 'widok magazynu reguł fundamentu' --manual 'tools/py tools/rules/view.py --home foundation --state accepted --state proposed --compact' -- \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/rules/view.py\" --home foundation --state accepted --state proposed --compact --max-chars 9500 --index --session --root \"${CLAUDE_PROJECT_DIR:-.}\"",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "TOOLS_PY_REMEMBER=1 \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/hooks/deadline.py\" --budget 10 --what 'widok magazynu reguł Firmy' --manual 'tools/py tools/rules/view.py --home company --state accepted --state proposed --compact' -- \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/rules/view.py\" --home company --state accepted --state proposed --compact --max-chars 9500 --index --session --root \"${CLAUDE_PROJECT_DIR:-.}\"",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "TOOLS_PY_REMEMBER=1 \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/hooks/deadline.py\" --budget 10 --what 'stan onboardingu tej stacji (braki setupu, bloków i pudełek)' --manual 'tools/py tools/onboarding/onboarding.py gaps' -- \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/onboarding/onboarding.py\" --root \"${CLAUDE_PROJECT_DIR:-.}\" session",
+            "timeout": 13
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/skills/sa-skill-creator/scripts/lesson_bank.py\" hook",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/extensions/extensions.py\" hook --root \"${CLAUDE_PROJECT_DIR:-.}\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/onboarding/onboarding.py\" --root \"${CLAUDE_PROJECT_DIR:-.}\" hook",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "input=$(cat); case \"$input\" in *'SKILL.md\"'*) printf '%s' \"$input\" | \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/skills/sa-skill-creator/scripts/lesson_bank.py\" hook ;; esac; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "input=$(cat); case \"$input\" in *'SKILL.md\"'*) printf '%s' \"$input\" | \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/extensions/extensions.py\" hook --root \"${CLAUDE_PROJECT_DIR:-.}\" ;; esac; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "input=$(cat); case \"$input\" in *'SKILL.md\"'*) printf '%s' \"$input\" | \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/onboarding/onboarding.py\" --root \"${CLAUDE_PROJECT_DIR:-.}\" hook ;; esac; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/skills/sa-skill-creator/scripts/lesson_bank.py\" hook",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "input=$(cat); case \"$input\" in *'\"prompt\":\"/'*|*'\"prompt\":\" '*|*'\"prompt\":\"\\'*|*'\"prompt\": \"'*) printf '%s' \"$input\" | \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/extensions/extensions.py\" hook --root \"${CLAUDE_PROJECT_DIR:-.}\" ;; esac; exit 0",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "input=$(cat); case \"$input\" in *'\"prompt\":\"/'*|*'\"prompt\":\" '*|*'\"prompt\":\"\\'*|*'\"prompt\": \"'*) printf '%s' \"$input\" | \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/onboarding/onboarding.py\" --root \"${CLAUDE_PROJECT_DIR:-.}\" hook ;; esac; exit 0",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/onboarding/onboarding.py\" --root \"${CLAUDE_PROJECT_DIR:-.}\" session",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "ConfigChange": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/settings/config_guard.py\" check",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

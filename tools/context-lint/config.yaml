@@ -1,0 +1,373 @@
+# Konfiguracja lintera tego repozytorium — deterministyczne sprawdzenia spójności bazy wiedzy.
+#
+# Konfiguracja startowa z tools/_client/, na liście `keep` aktualizacji z szablonu (tools/template-update/config.yaml), więc aktualizacja jej nie nadpisuje. Podawana jawnie: `tools/py tools/context-lint/lint.py --config tools/context-lint/config.yaml`. Poza sprawdzeniami lintera niesie progi, z których liczą inne narzędzia fundamentu (sekcja `thresholds`).
+#
+# Katalog sprawdzeń: tools/context-lint/README.md.
+
+# Zakresy w kształcie folderów: każdy korzeń trzyma foldery encji. Puste — encje leżą w działach (`departments` w kontrakcie zadań), a kolekcje działu linter bierze z jego `box.yaml`.
+scan_roots: []
+
+# Zakresy w kształcie plików: jeden plik .md na encję, bez folderu. Do samych encji stosuje się tylko sprawdzenie #2 (indeks ↔ pliki) w wariancie plikowym — ale sprawdzenie #22 przechodzi także te drzewa: `_index.md` w korzeniu każdego jest indeksem jak każdy inny i nie może zapuścić własnego dziennika.
+file_scopes: []
+
+# Sprawdzenie #31: zakres zadeklarowany — tutaj, w kontrakcie zadań albo w `box.yaml` działu — który nie trzyma żadnej encji albo którego folderu nie ma. Zakres pusty z powodem stoi tu jako ścieżka → powód; powód jest wymagany, a wyjątek, który niczego już nie wyłącza, linter zgłasza sam.
+empty_scope_exempt: {}
+
+# Sprawdzenia #17 i #34: standard długości tekstów, które pisze system — limity, wariant, który rozstrzyga, ile kosztuje przekroczenie (report | a | b), i commit bazowy, który odróżnia tekst stary od nowego. Jeden plik, więc hak commit-msg i skrypty składające tytuł czytają te same liczby co linter.
+text_length: tools/context-lint/text_length.yaml
+
+# Sprawdzenie #35: limity rozmiaru plików, które czyta agent — limit na rodzaj pliku, znane przekroczenia z zadaniami i sposób sprzątania po przekroczeniu. Jeden plik, więc liczby mają jeden dom, a ta konfiguracja nie rośnie.
+file_size: tools/context-lint/file_size.yaml
+
+thresholds:
+  freshness_days: 30            # sprawdzenie #4: ostrzeżenie, gdy 'updated:' / 'Last updated' jest starsze
+  status_max_lines: 80          # sprawdzenie #8: ostrzeżenie, gdy status.md ma więcej linii
+  status_closed_rows_kept: 15   # sprawdzenie #16: ile wierszy 🟢 zostaje w status.md — resztę przebieg zamknięcia przenosi do status_archive.md encji
+  # Sprawdzenie #17: ile znaków może mieć pojedynczy wiersz 🟢 — limit `limits.status_closed_row` w pliku z klucza `text_length:` wyżej. Klucz `status_row_max_chars` sprawdzenie bierze jako zapasowy (1000) tylko w konfiguracji bez `text_length:`.
+  catalog_row_max_chars: 1000   # sprawdzenie #21: ile znaków może mieć pojedyncza pozycja catalog.md — siatka pod limitem opisu pliku, którego pilnuje #34
+  # Ile dni zadanie zamknięte może czekać poza archiwum. Przebieg zamknięcia po commicie (tools/tasks/close.py) przenosi takie zadanie przy pierwszym commicie dotykającym encji, więc czekanie dłuższe niż dwa dni znaczy, że przebieg go nie objął. Czyta go close.py pending, nie żaden check lintera.
+  close_pending_days: 2
+  # Cztery sprawdzenia rejestru zadań (tools/tasks/checks.py): po ilu dniach niezacommitowana zmiana pliku zadania jest „cudzą zmianą niezacommitowaną” — zmiana z dzisiaj i z wczoraj to zwykle praca w toku innej sesji. Czyta ją checks.py, nie żaden check lintera.
+  task_checks_outside_days: 1
+  # Tamże: po ilu dniach od daty `start` zadanie, które dalej jest `todo`, jest „zadaniem, którego nikt nie podjął” — tydzień to czas na przestawienie stanu na `open`.
+  task_checks_start_days: 7
+
+# Sprawdzenia #8, #13, #16, #17: regiony generowane tablicy, pomijane w jej części pisanej ręcznie — sekcja zadań z rejestru (`AUTO`) i sekcja blokad z dziennika zdarzeń (`AUTO-BLOCK`, przeliczana hakiem przed commitem). Żadnej z nich autor tablicy nie skraca.
+generated_regions: [AUTO, AUTO-BLOCK]
+
+# Sprawdzenie #21: encje, których catalog.md nie jest sprawdzany na długość pozycji, każda z powodem wyłączenia. Powód jest wymagany — wyjątek bez powodu jest nieodróżnialny od przeoczenia.
+catalog_row_length_exclude: {}
+
+# Sprawdzenie #22: dalsze drzewa przeszukiwane w poszukiwaniu `_index.md`, poza zakresami zadeklarowanymi wyżej. Bez wpisu check widzi indeksy zakresów i indeks zadań; Firma (`company: company` w kontrakcie zadań) jest encją, więc check przechodzi jej cały folder i tak.
+index_log_roots: []
+
+# Sprawdzenie #23: gdzie sprawdzany jest **kształt** śladu potwierdzenia (`verified`). Sprawdzana jest wyłącznie budowa wpisu, który ktoś postanowił zrobić — brak pola jest ciszą, bo „niepotwierdzone” to legalny stan domyślny bazy. `dirs` to nazwy katalogów **na dowolnym poziomie** encji — `DZIAŁ/projects/PROJEKT/data/` liczy się tak samo jak `DZIAŁ/data/`. Pusta lista wyłącza check w ciszy.
+verified_scope:
+  dirs: [data, deliverables]
+  # Poddrzewa wyłączone, każde z powodem — wyjątek bez powodu jest nieodróżnialny od przeoczenia.
+  exclude: {}
+
+# Sprawdzenie #25: gdzie szukać uruchomienia Pythona po nazwie interpretera (`python`, `python3`, `py -3`) zamiast przez `tools/py` — reguła: FOUNDATION.md → „Starting a script”. Czytane są pliki, które mówią człowiekowi, agentowi albo hookowi, jak coś uruchomić: reguły (także per ścieżka w `.claude/rules/`), skille, komendy i całe narzędzia. Kod Pythona czytany jest razem z tekstem: sprawdzenie łapie nazwę w pozycji polecenia, więc wywołanie przez `sys.executable` albo listę argumentów nie daje trafienia. Sam punkt wejścia (`tools/py`) nie jest nigdy zgłaszany.
+# `include` to wzorce od korzenia repozytorium; `entity_include` — wzorce rozwijane względem każdej encji z przebiegu (działy, ich projekty i kolekcje), więc skille i reguły działów nie powtarzają tu korzeni działów. `**` to dowolna liczba katalogów, `*` zostaje w jednym; katalog ukryty jest wchodzony tylko tam, gdzie wzorzec go nazywa. `exclude` wyłącza ścieżkę razem ze wszystkim pod nią.
+interpreter_by_name:
+  include:
+    - AGENTS.md
+    - CLAUDE.md
+    - company/RULES.md
+    - FOUNDATION.md
+    - skills/**
+    # Skille Firmy — Firma jest encją, więc `entity_include` niżej obejmuje je i tak; wpis zostaje, żeby skille Firmy były czytane także w przebiegu, w którym moduł układu encji się nie wczyta.
+    - company/skills/**
+    - .claude/commands/**
+    - .claude/settings.json
+    - .claude/rules/**
+    - tools/**
+  entity_include:
+    - skills/**
+    - AGENTS.md
+    # Narzędzia encji (`<department>/tools/`): opis użycia w README, w docstringu skryptu i w nagłówku pliku, który skrypt generuje, to też instrukcja uruchomienia, którą ktoś skopiuje.
+    - tools/**
+  exclude:
+    # Katalogi dowiązań edytorów (gitignorowane) — dowiązania do źródeł czytanych wyżej.
+    - .claude/skills
+    - .github/skills
+    - .cursor/skills
+    - .agents/skills
+    # Inne checkouty tego repozytorium.
+    - .claude/worktrees
+    # Materiał odłożony i skompilowany kod bajtowy.
+    - "**/archive"
+    - "**/_archive"
+    - "**/__pycache__"
+    # Pakiety npm zainstalowane obok narzędzia (poza gitem) i kod obcy wkopiowany do narzędzi — nie nasze polecenia.
+    - "**/node_modules"
+    - tools/_vendor
+    # Testy, których dane wejściowe to właśnie uruchomienie po nazwie: przypadki samego sprawdzenia #25, wybór interpretera przez punkt wejścia i jego atrapa, polecenia hooka i agenta jako przypadki testowe.
+    - tools/context-lint/test_lint.py
+    - tools/test_py.py
+    - tools/context-lint/test_rules_hook_channel.py
+
+# Sprawdzenie #30: gdzie szukać odwołań do sekcji po nazwie (`plik.md` → „Sekcja”) — w plikach, które wskazują czytającemu część innego pliku: pliki reguł obu warstw, skille, role i komendy; te same trzy klucze i to samo rozwijanie co w #25 wyżej, tylko pliki Markdown. Pliki reguł podfolderów encji wymienione do dwóch poziomów w głąb, nie przez `**`: `**` przechodzi całe drzewo każdej encji, a jawne poziomy czytają tylko listy katalogów.
+section_refs:
+  include:
+    - AGENTS.md
+    - CLAUDE.md
+    - company/RULES.md
+    - FOUNDATION.md
+    - IDENTITY.md
+    - skills/**
+    - .claude/commands/**
+  entity_include:
+    - AGENTS.md
+    - CLAUDE.md
+    - "*/AGENTS.md"
+    - "*/CLAUDE.md"
+    - "*/*/AGENTS.md"
+    - "*/*/CLAUDE.md"
+    - skills/**
+  exclude:
+    - .claude/skills
+    - .github/skills
+    - .cursor/skills
+    - .agents/skills
+    - .claude/worktrees
+    - "**/archive"
+    - "**/_archive"
+
+# Sprawdzenie #32: narzędzie fundamentu, o którym agent się nie dowie — wpis korzeniowego `tools/`, którego ścieżka `tools/<entry>` nie pada w rdzeniu reguł, skillach fundamentu ani komendach fundamentu i którego nie dostarcza rejestr wąskich narzędzi fundamentu. Miejscami wzmianki są wyłącznie pliki fundamentu: wzmianka w części firmowej (`company/RULES.md`) albo w skillach Firmy i działów się nie liczy.
+tool_mentions:
+  directory: tools
+  include:
+    - FOUNDATION.md
+    - IDENTITY.md
+    - skills/*/SKILL.md
+    - .claude/commands/lint.md
+    - .claude/commands/potwierdzam.md
+    - .claude/commands/today.md
+  exclude: []
+  exempt:
+    tools/test_py.py: testy punktu wejścia tools/py, uruchamiane z testami fundamentu — nie narzędzie
+    tools/test_sync_skills.sh: testy wejścia narzędzia dowiązań skilli (tools/sync-skills.sh) — nie narzędzie
+    tools/sync-skills.ps1: wejście narzędzia dowiązań skilli na Windows, bliźniak tools/sync-skills.sh, o którym agent wie — to samo narzędzie
+    tools/common: wspólne moduły importowane przez narzędzia fundamentu — biblioteka, nie narzędzie, które agent uruchamia
+
+# Sprawdzenie #26: pliki reguł wobec limitów narzędzi, które je wczytują. Narzędzie ucina za długi plik reguł albo przestaje dokładać tekst bez żadnego sygnału — autor sądzi, że agent dostał regułę, a agent jej nie dostał. Progi mają tu jedyny dom: skrypt, który zakłada pliki „zawsze włączone” dla narzędzi (tools/rules/autoload.py), czyta `rules_size.limits.antigravity_rule_file.max` i `rules_size.limits.codex_chain.max` stąd — nie zmieniaj nazw tych dwóch progów bez tamtego skryptu. Ucinanie bez sygnału = ERROR, zalecenie = WARN.
+#
+# Świadomie poza progami:
+#  - Antigravity, 20 000 tokenów łącznie dla reguł zawsze włączonych — ponad budżet narzędzie zamienia największe pliki na wskaźniki czytane na żądanie, więc nic nie ginie;
+#  - Copilot, „no longer than 2 pages” — nie jest liczbą, a zachowanie po przekroczeniu nieustalone;
+#  - wyjście hooka startu sesji — nie jest plikiem; to, czy magazyny reguł wczytywane do każdej rozmowy (fundamentu i Firmy) mieszczą się każdy w kanale swojego hooka, pilnuje check zewnętrzny `rules-hook` niżej.
+rules_size:
+  # Które pliki są plikami reguł. Wzorzec bez ukośnika — nazwa pliku na każdym poziomie; z ukośnikiem — ścieżka od korzenia. Pliki Copilota są na liście, choć żaden próg ich dziś nie mierzy: następny próg obejmie je bez zmiany tej listy.
+  files:
+    - AGENTS.md
+    - AGENTS.override.md
+    - CLAUDE.md
+    - GEMINI.md
+    - FOUNDATION.md
+    - IDENTITY.md
+    - company/RULES.md
+    - .claude/rules/*.md
+    - .agents/rules/*.md
+    - .cursor/rules/*.mdc
+    - .github/copilot-instructions.md
+    - .github/instructions/*.instructions.md
+  limits:
+    antigravity_rule_file:
+      measure: bytes
+      max: 24000
+      level: ERROR
+      expand: antigravity
+      # company/RULES.md Antigravity samo nie wczytuje — ale skrypt automatycznego wczytywania wkleja go do reguły zawsze włączonej, więc zmieścić się musi tak samo.
+      files: [AGENTS.md, GEMINI.md, FOUNDATION.md, company/RULES.md, .agents/rules/*.md]
+      reason: Antigravity ucina plik reguł dłuższy niż 24 000 bajtów, liczony po wklejeniu plików wskazanych odwołaniem
+    codex_chain:
+      measure: chain_bytes
+      max: 32768
+      level: ERROR
+      # Katalogi, w których startują sesje Codeksa — korzeń; łańcuch dla korzenia to AGENTS.override.md, gdy go złożono lokalnie, inaczej AGENTS.md.
+      start_dirs: ["."]
+      reason: Codex przestaje dokładać tekst reguł, gdy łańcuch AGENTS.md od korzenia do katalogu roboczego dojdzie do 32 KiB (project_doc_max_bytes)
+    claude_code_lines:
+      measure: lines
+      max: 200
+      level: WARN
+      expand: claude-code
+      files: [CLAUDE.md, .claude/rules/*.md]
+      reason: Claude Code zaleca mniej niż 200 linii na plik reguł, który wczytuje — ponad to nic nie jest ucinane, spada przestrzeganie
+    cursor_lines:
+      measure: lines
+      max: 500
+      level: WARN
+      files: [AGENTS.md, .cursor/rules/*.mdc]
+      reason: Cursor zaleca reguły krótsze niż 500 linii — ponad to nic nie jest ucinane
+    # Budżet czterech plików reguł, które każda sesja wczytuje na starcie, liczony w znakach tekstu, który wchodzi do sesji (bez nagłówka YAML — miara `chars`). WARN: przekroczenie jest widoczne w każdym przebiegu, nic nie blokuje.
+    budget_core:
+      measure: chars
+      max: 34000
+      level: WARN
+      files: [FOUNDATION.md]
+      reason: budżet rdzenia reguł — tekst wczytywany zawsze płaci każda sesja i każdy podagent ogólny
+    budget_company:
+      measure: chars
+      max: 12500
+      level: WARN
+      files: [company/RULES.md]
+      reason: budżet części firmowej reguł — tekst wczytywany zawsze płaci każda sesja i każdy podagent ogólny
+    budget_main:
+      measure: chars
+      max: 3000
+      level: WARN
+      files: [/AGENTS.md]
+      reason: budżet głównego pliku reguł — plik jest wskaźnikiem, nie źródłem reguł
+    budget_identity:
+      measure: chars
+      max: 5000
+      level: WARN
+      files: [IDENTITY.md]
+      reason: budżet tożsamości agenta głównego — próg pilnuje, by nie urosła
+  # Przekroczenia znane, każde z powodem: raportowane jako WARN z liczbami, żeby dług był widoczny w każdym przebiegu, a linter nie świecił na czerwono z powodu długu, który ma dom. Wpis, którego plik mieści się już w każdym progu, linter zgłasza do skreślenia.
+  known_exceedances:
+    FOUNDATION.md: >-
+      rdzeń reguł fundamentu jest dłuższy niż limit Antigravity i zalecenie Claude Code; skraca go fundament, nie wdrożenie. Do tego czasu Cursor, Codex i Antigravity dostają go przez polecenie odczytu w głównym AGENTS.md, nie przez samodzielne wczytanie
+
+# Sprawdzenie #6: fragmenty nazw plików, które znaczą wysłaną wiadomość w złym miejscu.
+communication_patterns:
+  - "-wa-"
+  - "-wiadomosc-"
+  - "-wiadomość-"
+  - "-mail-"
+  - "-email-"
+  - "-linkedin-"
+
+# Katalogi wyłączone ze sprawdzenia katalog ↔ pliki (#1) — wskazywane folderem, nie plik po pliku.
+catalog_exclude_dirs:
+  - output
+  - archive
+  - inbox
+  - tasks
+  # decisions/ — plik na decyzję (rdzeń → Decisions): folder jest swoją własną listą, a katalog encji wskazuje go jednym wierszem; widokiem jest rejestr decyzji generowany z plików (tools/decisions).
+  - decisions
+  - deliverables
+  - _review
+  # communication/ — treść wysłanych i otrzymanych wiadomości, katalog „do NOT read” z rdzenia (FOUNDATION.md → Communication Files), tak jak archive/output/inbox wyżej. Wiadomość odnajduje się po dacie i nazwie pliku, a co ustaliła, przenosi się do status.md i data/ (obowiązek ekstrakcji).
+  - communication
+  # skills/ działu — skille działu, po jednym folderze z SKILL.md na skill. Listą skilli jest sam folder, a dowiązuje je do edytorów tools/sync-skills.sh; katalogowanie SKILL.md i plików referencyjnych po jednym dawałoby drugi, starzejący się spis tego samego. Katalog działu nazywa sam folder, tak jak tasks/.
+  - skills
+  # tools/ działu — narzędzia działu, po jednym folderze na narzędzie (ta sama standardowa ścieżka działu co skills/). Katalog działu nazywa sam folder, jak przy skills/.
+  - tools
+  # seed-tasks/ działu — wzory zadań startowych (tools/tasks/seed.py): nagłówki zadań bez numeru, z których skrypt zakłada zadania w rejestrze działu. Folder jest własną listą, a wykaz tego, co czeka i co już poszło, daje `seed.py plan`; katalogowanie wzorów po jednym byłoby drugim spisem tego samego, jak przy tasks/.
+  - seed-tasks
+
+# Sprawdzenie #1 w przód: tylko te rodzaje plików są mapowane w catalog.md po jednym.
+catalog_check_extensions: [".md"]
+
+# Poddrzewo z tym plikiem katalogowuje się samo: sprawdzenie #1 zatrzymuje się na jego granicy i wymaga zamiast tego, by catalog.md encji nazwał folder.
+self_index_marker: _index.md
+
+# Katalogi, których pliki muszą mieć przedrostek daty YYYY-MM-DD (sprawdzenie #3).
+date_prefix_dirs: [communication, archive]
+
+# Nazwa katalogu traktowanego jako magazyn wysłanych wiadomości (sprawdzenia #3, #7).
+communication_dir: communication
+
+# Pliki strukturalne, które nigdy nie są katalogowaną treścią (pomijane przez sprawdzenie #1).
+structural_files:
+  - status.md
+  - status_archive.md
+  - catalog.md
+  - catalog-archive.md
+  - client.md
+  - customer.md
+  - partner.md
+  - project.md
+  # Karta działu (wiersz w placement.yaml w korzeniu).
+  - department.md
+  - README.md
+  - CLAUDE.md
+  - AGENTS.md
+
+# Pliki, których świeżość (znacznik updated) pilnuje sprawdzenie #4. Tylko żywa tablica — przestarzały status.md to sygnał. Karty (project.md, client.md, customer.md) i catalog.md są stabilne z założenia, więc flaga po 30 dniach byłaby na nich szumem.
+freshness_files:
+  - status.md
+
+# Sprawdzenie #3: nazwy plików zwolnione z reguły przedrostka daty (wzorce glob, sama nazwa pliku).
+name_exceptions:
+  - "README.md"
+  - "_*.md"
+
+# Sprawdzenie #6: pliki, które mogą zachować nazwę podobną do wiadomości w deliverables/ (fałszywe trafienia: dokumenty procesów, które zawierają 'mail'/'wa' jako słowo).
+deliverables_comm_exceptions: []
+
+# Sprawdzenia #10–#13: rejestr zadań. Ścieżki i dozwolone wartości nagłówka NIE są tu powtórzone — leżą w pliku kontraktu niżej, który czyta też generator rejestru. Druga kopia słowników rozjechałaby się przy pierwszej dopisanej wartości.
+task_registry:
+  schema: tools/tasks/schema.yaml
+
+# Sprawdzenia #19–#20: spójność powiązań między plikami. Ani reguła zwolnienia sieroty, ani zakresy skanowania nie są tu powtórzone — czyta je narzędzie grafu z konfiguracji wskazanej niżej, a ta z kolei bierze `self_index_marker` i `catalog_exclude_dirs` z tego pliku. Jedna definicja, dwa kierunki odczytu: liczba sierot z `/lint` i z `context-graph orphans` nie mogą się rozjechać, bo liczy je ten sam kod. Sprawdzenie #19 (martwy odnośnik) bierze definicję z relink.py, narzędzia, które te odnośniki naprawia.
+link_graph:
+  config: tools/context-graph/config.yaml
+  # Ile sierot wypisać po jednej, zanim reszta zamieni się w jeden wiersz z liczbą — próg czytelności wyniku, nie tolerancji.
+  orphan_findings_listed: 20
+
+# Sprawdzenie #28: plik wzorcowy stacji (`.env.example`) niesie nazwy zmiennych, które stacja ustawia u siebie, bez wartości. O domu wartości, której narzędzie potrzebuje, rozstrzyga jedno pytanie — czy na drugiej stacji tej samej firmy byłaby inna: tak — plik stacji `.env` poza gitem, nie — konfiguracja wdrożenia obok narzędzia (`deployment.yaml`); plik wzorcowy nie jest domem żadnej z nich (tools/README.md → „Where a value lives”).
+# Znalezisko podaje numer linii i nazwę zmiennej, nigdy wartość — może nią być prawdziwy klucz. `files`: wzorzec bez ukośnika to nazwa pliku na każdym poziomie, z ukośnikiem — ścieżka od korzenia; czytane jest drzewo robocze bez plików ignorowanych przez gita, więc sam plik stacji nie jest nigdy otwierany. `placeholders`: wyrażenia regularne szukane w wartości bez rozróżniania wielkości liter — wartość pasująca do któregokolwiek jest zaślepką i nie jest zgłaszana, tak jak wartość pusta i linia zakomentowana.
+station_example:
+  files:
+    - .env.example
+  placeholders:
+    - 'x{3,}'            # pat_xxxxxxxxxxxxxxxxx
+    - '\.\.\.'           # sk-...
+    - '^<.*>$'           # <your key>
+    - 'replace[_-]?me'
+    - 'changeme'
+    - '^your[_-]'        # your_api_key
+
+# Sprawdzenie #29: identyfikator wdrożenia wpisany w kod narzędzia zamiast w konfigurację wdrożenia obok narzędzia (`deployment.yaml`), czytaną wspólnym czytnikiem `tools/deployment/deployment.py`. Identyfikatora wspólnego dla stacji jednej firmy nie wpisuje się do kodu, bo kod ma iść bez zmian do każdego wdrożenia. Kod, komentarz i docstring liczą się jednakowo — kopia w komentarzu rozjeżdża się tak samo.
+deployment_identifiers:
+  patterns:
+    # Identyfikator bazy (`app…`) albo tabeli (`tbl…`) Airtable: przedrostek i 14 znaków.
+    - name: identyfikator bazy albo tabeli Airtable
+      regex: '\b(?:app|tbl)[A-Za-z0-9]{14}\b'
+  # Gdzie leży kod narzędzi: narzędzia i skille w korzeniu, a przez `entity_include` — narzędzia i skille każdej encji z przebiegu (działy i ich projekty), bez powtarzania tu korzeni działów.
+  include:
+    - tools/**
+    - skills/**
+  entity_include:
+    - tools/**
+    - skills/**
+  # Czytane są wyłącznie pliki kodu o tych rozszerzeniach — `deployment.yaml`, opisy schematu i README nie są więc nigdy zgłaszane.
+  extensions: [".py", ".sh", ".mjs", ".js", ".ps1", ".cmd"]
+  exclude:
+    # Katalogi dowiązań edytorów (gitignorowane) i inne checkouty tego repozytorium — jak w `interpreter_by_name.exclude`.
+    - .claude/skills
+    - .github/skills
+    - .cursor/skills
+    - .agents/skills
+    - .claude/worktrees
+    # Materiał odłożony, skompilowany kod bajtowy i zależności.
+    - "**/archive"
+    - "**/_archive"
+    - "**/__pycache__"
+    - "**/node_modules"
+    # Pliki testów niosą zmyślone identyfikatory jako dane próbne.
+    - "**/test_*.py"
+    - "**/tests"
+  # Ścieżki, w których kodzie identyfikator zostaje świadomie — plik albo katalog ze wszystkim pod nim — każda z powodem. Wpis bez powodu jest błędem, a ścieżka jest wtedy oceniana normalnie; wpis, pod którym nie ma już żadnego trafienia, jest ostrzeżeniem „skreśl wpis”.
+  exempt: {}
+
+# Sprawdzenie #33: wywołanie `subprocess` z `text=True` albo `universal_newlines=True` bez `encoding=` dekoduje wyjście procesu stroną kodową systemu (na polskim Windowsie cp1250), a git podaje ścieżki w UTF-8 — ścieżka z polskim znakiem wraca przekręcona i plik „nie istnieje”. `tools/py` włącza tryb UTF-8 Pythona, który to zakrywa w testach. To ostrzeżenie, nie błąd.
+# `exclude`: ścieżki wycięte z plików Pythona, które widzi git — ścieżka razem ze wszystkim pod nią, wzorce jak w `interpreter_by_name`. Czytane są także testy.
+subprocess_encoding:
+  exclude:
+    # Kod stron trzecich dołączony do narzędzi fundamentu.
+    - "**/_vendor"
+    # Materiał odłożony, skompilowany kod bajtowy i zależności.
+    - "**/archive"
+    - "**/_archive"
+    - "**/__pycache__"
+    - "**/node_modules"
+
+# Sprawdzenia podpięte do lintera obok sprawdzeń rdzenia, uruchamiane przez `/lint` — każde to skrypt fundamentu. Kontrakt wpisu: tools/context-lint/README.md. Sprawdzenie, którego skrypt leży w Firmie albo w dziale, dopisuje wdrożenie, które go ma.
+external_checks:
+  # Opis pliku w nagłówku: plik z `data/` albo `deliverables/` encji, który katalog listuje per plik, bez niepustego pola `description` to ERROR — bez opisu dostaje w katalogu generowanym wiersz bez opisu, a agent, który czyta katalog zamiast folderu, nie wie, czy go otworzyć. Bez `path`: sprawdzenie samo wyznacza encje i zakres (`tools/catalog/config.yaml`).
+  - label: catalog-description
+    command: [tools/py, tools/catalog/catalog.py, check]
+  # Czy każdy magazyn reguł wczytywany do każdej rozmowy — fundamentu i Firmy, po jednym hooku startu sesji — mieści się w hooku, który niesie go do Claude Code. Hook ucina widok na granicy reguły i mówi o tym tylko agentowi — ten check mówi człowiekowi. Limit i filtry bierze z komendy hooka w `.claude/settings.json`, więc nie ma tu ich kopii, i liczy dokładnie tak jak hook. Ucięta reguła to WARN, a agent rozstrzyga z osobą, co podnieść, skrócić albo przenieść do domu głębszego. `--warn-at 0.9` ostrzega, zanim przegląd propozycji przepełni kanał. Bez `path`, bo przepełnienie kanału dotyczy każdej sesji.
+  - label: rules-hook
+    command: [tools/py, tools/context-lint/rules_hook_channel.py, --warn-at, "0.9"]
+  # Blok generowany pliku ustawień Claude Code (`.claude/settings.json`): hooki powstają ze źródeł z `tools/settings/config.yaml`, a sprawdzenie zgłasza blok edytowany ręcznie, starszy niż źródło albo brakujący — z komendą, która to naprawia (`tools/settings/README.md`). Bez `path`, bo plik ustawień nie należy do żadnej encji.
+  - label: settings-block
+    command: [tools/py, tools/settings/settings.py, check, --config, tools/settings/config.yaml]
+  # Ręczne spisy decyzji poza `decisions/`: decyzja istnieje tylko jako plik, więc spis, którego nie wymienia baza znanych spisów (`tools/decisions/known-registers.yaml`, generowana), jest błędem — tak samo spis z bazy, w którym przybyło wpisów bez pliku decyzji; ścieżka z bazy, w której spisu już nie ma, to ostrzeżenie do usunięcia z bazy. Detektor, baza i polecenia: `tools/decisions/README.md`.
+  - label: decision-registers
+    command: [tools/py, tools/decisions/registers.py, lint]
+  # Widoki rejestrów decyzji i indeks serii zgodne z plikami decyzji: wiersz dopisany ręcznie w widoku, widok różny od plików, plik decyzji bez wymaganej sekcji albo pochodzenia. Bez `path`, bo widoki leżą w każdej encji, która ma decyzje.
+  - label: decision-views
+    command: [tools/py, tools/decisions/decisions.py, check, --all, --lint]
+  # Rozpiska rozmieszczenia — gdzie leży każdy rodzaj materiału: trzy pliki danych, po jednym na poziom reguł — `placement.yaml` w korzeniu (fundament), `company/placement.yaml` (Firma), `departments/<DEPARTMENT>/placement.yaml` (dział). Błąd: plik rozpiski, którego sprawdzenie nie umie przeczytać; ostrzeżenie: plik w miejscu, którego żaden poziom nie przewiduje — jedno znalezisko na folder — i rodzaj materiału zapisany jako bez domu. Kontrakt i polecenia: `tools/placement/README.md`.
+  - label: placement
+    command: [tools/py, tools/placement/placement.py, lint]
+  # Fundament nie prowadzi zadań, a ostatnim domem zadania jest Firma (klucz `registry_takes_tasks: false` w `tools/tasks/schema.yaml`). Błąd: plik zadania wprost w `registry/tasks/` — naprawą jest `git mv` do `tasks/` najwęższej encji (Firmy, gdy żadna nie pasuje), z tym samym numerem. Plików generowanych (`_*`), README i archiwum `_archive/` sprawdzenie nie rusza. `path` zawęża przebieg `lint <path>` do rejestru.
+  - label: registry-closed
+    path: registry/tasks
+    command: [tools/py, tools/tasks/registry_closed.py]

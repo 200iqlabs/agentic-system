@@ -1,0 +1,12 @@
+# The rule store of the home "company" — the company's rules: rules of work that fit neither the rules core (`FOUNDATION.md`), nor the foundation's store (`rules.yaml` at the root), nor any department. Loaded into every conversation — in Claude Code by a session-start hook, in another tool by the command in the main rules file (`AGENTS.md` → "Rule stores").
+#
+# The schema (six fields plus state and counter), the states, adding a rule and approving a change of doctrine: tools/rules/README.md. Validation: tools/py tools/rules/validate.py. Light view: tools/py tools/rules/view.py --home company (--full expands the whole record). The view is never saved.
+
+schema: rule-store/1
+home: company
+covering_role: unsettled
+last_updated: 2026-12-05
+description: >-
+  The company's rules — what fits neither the rules core nor any department; loaded into every conversation.
+
+rules: []

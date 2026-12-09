@@ -1,0 +1,49 @@
+# Konfiguracja walidatora skilli (konfiguracja startowa klienta z tools/_client/; plik na liście `keep`). Oba skrypty skilla `sa-skill-creator` znajdują ją same pod tą ścieżką (inną wskazuje `--config`):
+#   tools/py skills/sa-skill-creator/scripts/validate.py
+#
+
+# Źródła skilli spoza fundamentu (np. submoduł z własnymi skillami wdrożenia, `kind: external`) — konfiguracja startowa klienta ich nie ma.
+sources: []
+
+# Repozytoria wtyczek, których skille docierają drugą drogą (zasada jednej drogi między źródłami) — konfiguracja startowa klienta ich nie ma.
+plugin_sources: []
+
+# Skille działów piszemy po polsku, więc cztery sekcje kontraktu mają u nas polskie nagłówki (dopasowanie po początku nagłówka `## `).
+headings:
+  output_contract: ["Kontrakt wyniku"]
+  gates: ["Bramki"]
+  edge_cases: ["Przypadki brzegowe"]
+  after_the_run: ["Po przebiegu"]
+
+# Słowa formatu, w którym skrypt banku pokazuje lekcję do decyzji (`lesson_bank.py propose`, `pending`, `view`).
+labels:
+  observed: "Co zaobserwowano"
+  lesson: "Reguła"
+  applies_to: "Czego dotyczy"
+  does_not_apply_to: "Czego nie dotyczy"
+  loosens: "Co luzuje"
+  loosens_warning: "ta lekcja pozwala skillowi pominąć coś, co dziś robi — przeczytaj dwa razy"
+  reason: "Dlaczego nieobsłużone"
+  cases: "Przypadki"
+  kind_rule: "reguła"
+  kind_anti_pattern: "antywzorzec"
+  kind_exclusion: "wyłączenie"
+  do_rule: "Rób"
+  do_anti_pattern: "Unikaj"
+  do_exclusion: "Nie obsługuje"
+  proposed: "zaproponowana"
+  open_cases: "Przypadki jeszcze niewydestylowane"
+  proposed_lessons: "Lekcje czekające na decyzję"
+  binding: "Lekcje, które wiążą ten przebieg"
+  none_binding: "Brak przyjętych lekcji — ten przebieg wiąże wyłącznie treść skilla."
+  nothing_pending: "Nic nie czeka na człowieka."
+  # Zasięg lekcji: grupy widoku, a potem zasięg w nagłówku przeglądu. `{id}`, `{count}` i `{command}` wypełnia skrypt.
+  for_everyone: "Dla wszystkich"
+  for_person: "Dla ciebie ({id})"
+  for_station: "Dla tej stacji ({id})"
+  scope_everyone: "dla wszystkich"
+  scope_person: "dla osoby {id}"
+  scope_station: "dla stacji {id}"
+  not_shown: "Pominięte lekcje przyjęte dla innych osób albo stacji: {count} — zobaczysz je poleceniem `{command}`"
+  no_person: "Ta stacja nie wskazuje osoby, więc lekcje jednej osoby liczą się z pominiętymi — dopisz linię `person: <id>` do CLAUDE.local.md w korzeniu repozytorium."
+  no_station: "Ta stacja nie ma nazwy, więc lekcje jednej stacji liczą się z pominiętymi — dopisz linię `station: <nazwa>` do CLAUDE.local.md w korzeniu repozytorium: stałą nazwę nadaną raz, nie nazwę hosta (`tools/py tools/people/identity.py --station <nazwa>`)."

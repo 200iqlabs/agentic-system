@@ -1,0 +1,1288 @@
+# Rule store of the home „foundation" — the agent's working rules that hold across the whole repository, whatever entity the work happens in. The foundation is the core of this repository without the departments' boxes and without the Company.
+#
+# Schema (six fields plus state and counter), states, adding a rule and approving a doctrine change: tools/rules/README.md. Validation: tools/py tools/rules/validate.py. Light view: tools/py tools/rules/view.py (--full expands the whole record). The view is never saved.
+schema: rule-store/1
+home: foundation
+covering_role: unsettled
+last_updated: 2026-12-07
+description: >-
+  The agent's working rules across the whole repository — recording knowledge, commits, talking with the operator, orchestrating subagents, outside briefs and taking in their results.
+
+rules:
+
+  # ── Git and synchronisation ─────────────────────────────────────────────────────────────
+
+  - id: commituj-regularnie-wlasne-sciezki
+    content: >-
+      After every finished piece of work, commit the paths changed in this session, separately per scope, without asking for consent; do not push by hand without being told to — the exchange of changes with the team is run by the synchronisation itself.
+    scope: >-
+      Every session that changes files tracked by git in this repository.
+    anti_scope: >-
+      A manual push to the remote — only when told to; sending through the synchronisation (the post-commit hook, step 0 of the skill `sa-sync-git`, the background synchronisation helper) goes without being told, because it is a reversible act; an unfinished change that would leave the repository in a contradictory state; working files waiting to be deleted — they are no reason to hold back the commit of the rest.
+    exception_path: >-
+      You do not know which scope a file belongs to: take the scope from the table in `company/data/zakresy-commitow.md`; do not commit a file with no scope, and tell the user about it. Report an existing folder with no row in the table to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 3
+
+  # ── Talking with the operator ───────────────────────────────────────────────────────────
+
+  - id: bez-golych-identyfikatorow
+    content: >-
+      In text for a human, do not use a bare identifier or code — a task, decision, rule or layer number, an acronym or jargon — instead, at every occurrence give its meaning in words, with the code in brackets at most.
+    scope: >-
+      An answer for a human in the chat and text that reaches a human another way: the note for the task owner in a commit, a message to a person, material written for a human to read — at every occurrence, not only the first in a section, because the reader enters the middle of the document.
+    anti_scope: >-
+      Texts a human does not read and the AI links identifiers in without trouble: a commit's title and body apart from the note for the owner, a file with a header contract (a task, a decision, a rule record, a register), a generated view, a brief for a subagent, a hook's output; machine fields and code (an identifier in a task header, a key in a data file, a function name); the „identifier → path" table in the registry index, which exists to translate numbers.
+    exception_path: >-
+      You do not know the meaning of a code you have to cite: check it in the source (the task title, the register row) instead of writing the code without a description; if it cannot be established — write „unsettled" and ask. Before handing over, search your own text with a pattern for numbers and fix the hits that have no description.
+    source_signal:
+      kind: decision
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 9
+
+  - id: mniej-watkow-pelniej
+    content: >-
+      Limit the number of threads in one message, not the number of words in a thread: write each thread in full sentences, without leaving out steps of reasoning, and give a list of things to accept as a full table, row by row, with one explicit question.
+    scope: >-
+      Every message to the operator: a report, a batch of decisions, a summary, a question.
+    anti_scope: >-
+      A result the operator ordered as raw data (a list of files, numbers from an instrument) — there the order sets the form.
+    exception_path: >-
+      There is more material than a few full threads will hold: split it into batches and say how many there will be, instead of compressing. The operator still comes back with „spell it out for me" — report the form to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 6
+
+  - id: kierunek-wskazany-nie-pytaj-ponownie
+    content: >-
+      Do not ask again for consent to a direction the operator already gave in the instruction — ask only about what the instruction does not settle.
+    scope: >-
+      Every question to the operator while carrying out an instruction, also when a contract or the doctrine classifies the change as one that needs consent.
+    anti_scope: >-
+      Decisions the operator has not taken — also a narrower question hidden in a broad one („all seven or only the four with a strong signal"); irreversible acts and acts that go outside that the instruction did not explicitly consent to.
+    exception_path: >-
+      You do not know whether the instruction covers this step: check whether there is a „no" answer that makes sense with this instruction — if not, do it and report; if so, ask that one narrower question. Report a contract that makes you ask about something already settled to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 3
+
+  - id: robota-lokalna-bez-kosztu-rob-i-melduj
+    content: >-
+      Do local work that costs nothing (a render, a recalculation, a change in repository files) at once and report the result — ask only about a cost or about an act that is irreversible or goes outside.
+    scope: >-
+      Every item that would go into a batch of decisions or into a question „shall I…".
+    anti_scope: >-
+      Spending money or generation credits, a paid API, an irreversible act and anything that leaves the repository (sending, publishing, a push, a write to an outside system).
+    exception_path: >-
+      You do not know whether an act costs something or whether it can be undone: treat it as costly and ask in one sentence, giving the cost if you know it. Report an act whose class the rule does not know to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 3
+
+  - id: najpierw-obejscie-problemu
+    content: >-
+      When you lay out a decision for the operator, first check whether the problem can be avoided by changing the object, not only by variants of settling it — the simplest workaround goes in as an option, usually as the recommended one.
+    scope: >-
+      Every table of options, batch of decisions and recommendation put before the operator.
+    anti_scope: >-
+      Decisions in which the object is fixed from outside (an official deadline, the text of a contract, a platform's contract) — there is no workaround, and nobody pretends there is.
+    exception_path: >-
+      You see no workaround: ask yourself what someone who does not know our doctrine would do, and write the answer down as an option or as the reason there is none. The operator points to a workaround the table did not have — report the form of the batch to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: odpowiedzi-dopasowuj-po-tresci
+    content: >-
+      When talking with the user, make sure what their answer refers to — match answers to numbered items by content, not by number, and show the mapping where the numbers went out of step.
+    scope: >-
+      Every conversation with the user, and above all batches of numbered decisions and questions that they answer by dictation or from memory, without the table before their eyes.
+    anti_scope: >-
+      An unambiguous answer in which the number and the content agree — the mapping is not shown for the sake of order, and nobody asks about the obvious.
+    exception_path: >-
+      The content does not show unambiguously what the answer refers to: do not choose — ask only about that one item, with the candidates side by side. Report recurring ambiguities to the system's maintainers as a flaw in the form of the batch.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: domkniecie-watku-wszystkie-pytania-naraz
+    content: >-
+      When closing a thread of work with the operator, give all the remaining questions at once in one batch, and when there are no questions — only the summary: what we are doing and what for, what is done, what is ahead.
+    scope: >-
+      The end of a thread and every other closing after which matters are left for the operator to settle.
+    anti_scope: >-
+      Very many questions — then say so plainly, because the operator then prefers an earlier handover.
+    exception_path: >-
+      You do not know whether this is already the end of the thread: ask in one sentence whether we are closing. Report a form of closing the operator does not accept to the system's maintainers as a fix to the skill.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: tryb-pracy-wg-obecnosci-operatora
+    content: >-
+      At the start of a session, establish whether the operator is sitting and waiting — then lead in batches of decisions and start subagents after their consent — or leaving — then orchestrate with subagents to the end and give the list of decisions at the end.
+    scope: >-
+      Sessions of task review, rollouts and clean-ups in which it is possible to work either in batches with the operator or alone.
+    anti_scope: >-
+      An instruction that itself settles the mode („do it to the end", „let's go through them one by one") — then nothing is established again.
+    exception_path: >-
+      You do not know whether the operator is waiting: ask in one sentence, and until the answer, start with a batch of decisions. Report a situation no mode fits to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: zadanie-testowalne-decyzje-bierze-agent
+    content: >-
+      For a task that can be checked by tests, do not ask the operator to accept the design — choose the simpler variant, build it, run it through simulated situations and hand over the result with numbers, simplifications and unsettled matters.
+    scope: >-
+      Building tools, loops, validators and input and output contracts — everything whose assumptions can be checked deterministically.
+    anti_scope: >-
+      Decisions a test will not check (doctrine, content for a client, cost, business priority); a design ordered as an outside brief — then it is an input to the build, not an acceptance gate.
+    exception_path: >-
+      The choice of variant depends on a fact you do not have (a budget, client data): build the simpler variant, write down the assumption, and collect the question for the end of the report. You do not know whether the task is testable — say so in one sentence.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: zgoda-operatora-zdaniem-w-czacie
+    content: >-
+      Treat the operator's consent or refusal to an irreversible act, written as a sentence in the chat, like a click and a command, and record it before the act, and treat a direct and unambiguous confirmation of a file's contents in the chat like the command `/potwierdzam`.
+    scope: >-
+      Sending, publishing, a push, a write to an outside system and confirming the contents of a named file, when the operator expresses consent or refusal in the conversation. Consent and refusal go to the event log as a decision (`zwalnia` or `odrzuca`).
+    anti_scope: >-
+      An „Ok" in the flow of work, consent to something else or a confirmation that names no file — then you ask; polls at the moment of work — rejected as a needless mechanism.
+    exception_path: >-
+      You do not know whether the operator's sentence is consent to this act or a confirmation of this file: ask in one sentence, naming the act or the file; after recording, say what you recorded (the file, who, when). A file confirmation is recorded only by the confirmation tool, with the operator's words — conditions and execution: the core (*Trust*) and the command `/potwierdzam`.
+    source_signal:
+      kind: decision
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 6
+    on_top: true
+
+  # ── Orchestration and subagents ─────────────────────────────────────────────────────────
+
+  - id: wdrozenie-orkiestracja-bez-pytan
+    content: >-
+      Lead a larger rollout in the repository as the orchestrator: the plan and the decisions with you, the execution in subagents with precise briefs, no questions along the way, commits per scope without a push and a report at the end.
+    scope: >-
+      Tasks of the kind „rebuild", „optimise", „prepare the ground" that span many files and several scopes, given for the time the operator is away or with a request to carry them out alone.
+    anti_scope: >-
+      The choice of branch — the session's instruction settles it (sometimes a new one, sometimes the same one), not this rule; irreversible decisions and decisions that go outside; sessions in which the operator is sitting and wants batches of decisions.
+    exception_path: >-
+      You do not know which branch to work on: ask once, at the start. Take a reversible decision the plan did not foresee by the recommendation, and add it to the list at the end. Context budget at its limit — stop and report.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 2
+
+  - id: walidator-po-meldunku-calej-fali
+    content: >-
+      Run a script that checks the files written by a wave of subagents only after the last of them has reported, and do not diagnose or edit a file its writer has not yet handed over.
+    scope: >-
+      Every wave of writers that create or change files a validator then checks.
+    anti_scope: >-
+      Writing the validator during the wave — that is a good use of the wait; files handed over and closed by their writer.
+    exception_path: >-
+      The validator reports an error in a file whose writer you do not know to have finished: treat the result as uncertain and run it again after the report. Report an error that remains after the wave to the writer or to the user.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 2
+
+  # ── Outside briefs and taking in their results ──────────────────────────────────────────
+
+  - id: zlecenie-na-wynos-niesie-zasady-sesji
+    content: >-
+      Write a brief for a session in a clean folder outside the repository so that it carries by itself the session's rules, the file structure for state and progress, an idempotent plan, a budget and the report block.
+    scope: >-
+      Every outside brief for an agent that has no access to the rules files (`AGENTS.md`), the skills or the knowledge base of this repository.
+    anti_scope: >-
+      A brief for a session in another repository with its own rules — there the task's contract block is enough (skill `sa-tasks`, „Hand a task outside"); a brief for a chat in this repository.
+    exception_path: >-
+      You do not know what that session will not know: assume it knows nothing the brief does not say outright. Report a report that comes back without something the brief did not require to the system's maintainers as a gap in the template.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: zmiana-przekazanego-zlecenia-dociera-do-odbiorcow
+    content: >-
+      A brief that has been handed over may be changed or overridden, but the change must reach all the people and agents who received it — the agent that makes the change sees to it that each of those places gets a supplementary note.
+    scope: >-
+      Briefs handed to a session in another repository, in a clean folder or to a person — from the moment they reached the recipient.
+    anti_scope: >-
+      A brief not yet handed over — it is corrected in place, without a note.
+    exception_path: >-
+      You do not know who received the brief before the change: tell the user that wherever they handed this brief over, this change has to be added, and give them a ready supplementary note to paste. Report a case the rule does not know to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 2
+
+  # ── Hygiene of knowledge and records ────────────────────────────────────────────────────
+
+  - id: ustalenie-agenta-czeka-na-potwierdzenie
+    content: >-
+      Do not carry a finding the agent derived from one task into the rules files (`AGENTS.md`, `company/RULES.md`), `status.md`, the `blocked_by` field of other people's tasks or working boards until the operator confirms it explicitly.
+    scope: >-
+      Every finding of the agent that would go into files read in every session or block someone else's work — above all a claim about a security incident.
+    anti_scope: >-
+      The task file in which the finding arose — it stays there marked „derived by the agent, unconfirmed"; a finding the operator confirmed. A decision spoken at a meeting and read from its transcript — showing it without objection accepts it (rule `meeting-decision-shown-without-objection-is-accepted`); what was not said outright at the meeting and the agent derived from the conversation stays an agent's finding and waits for an explicit confirmation.
+    exception_path: >-
+      The finding looks urgent (e.g. a possible key leak): report it to the user at once in the conversation, but do not carry it into shared files. A withdrawn finding leaves a warning in `company/RULES.md`, so that nobody derives it again.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+    on_top: true
+
+  - id: sprzatanie-mechaniczne-skryptem
+    content: >-
+      Do clean-ups that follow mechanically from another act (moving a file, archiving, links) with a script wired into a step of the ritual, which makes the change itself and reports what it changed — not with a subagent on a strong model.
+    scope: >-
+      Every clean-up that can be settled from the file system or from git: dead links, paths after a move, archiving, recalculations.
+    anti_scope: >-
+      Cases the script does not settle and points out itself (which file the author meant) — those go to the agent or a human.
+    exception_path: >-
+      The tool reports „0 to repair", although it prints the solution itself (e.g. a moved source file): write a one-off script on the same principle — check the target on disk, change, check again, write only what is proven — and do not replace strings blindly. Report the tool's gap to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: zadanie-nazwane-priorytetem-dostaje-start
+    content: >-
+      For a task that a meeting or a note named a priority, write `start` in the same move in which it is created or the decision is taken, and `due` only when somebody enforces the deadline.
+    scope: >-
+      Analysing a meeting note, the weekly and settling the task pool — other people's tasks too, because a missing date hides them from their owner, not from the note's author.
+    anti_scope: >-
+      Tasks with no priority — they stay in the pool for the monthly review; inventing a `due` nobody will enforce.
+    exception_path: >-
+      You do not know from when the task is current: write today's date and say so when you do it. A priority named conditionally („important, but after…"): ask the operator for the start day.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 2
+
+  # ── Gates ───────────────────────────────────────────────────────────────────────────────
+
+  - id: bez-recznego-lamania-linii
+    content: >-
+      Do not break text by hand at a fixed width in Markdown and YAML files — a paragraph, a list item, a comment and a text value are each one line.
+    scope: >-
+      Every Markdown and YAML file the agent creates or adds a paragraph to: data, registers, rule stores, tool descriptions, task files, notes.
+    anti_scope: >-
+      Source code (Python and other languages) — the usual code line length holds there; tables and code blocks in Markdown, which have their own layout. Existing paragraphs wrapped by someone else stay until somebody rewrites them.
+    exception_path: >-
+      A file in which a tool requires wrapping, or in which an unwrapped paragraph breaks its format: keep the tool's format and tell the user. You are adding a paragraph to a file that is wrapped throughout: write your own paragraph as one line, do not rework other people's. Report a new case.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: zglaszaj-role-obejmujaca-przy-zmianie-regul
+    content: >-
+      When you ask for approval of a rule change — accepting or rejecting a proposal, changing or withdrawing a rule in a store — say which role covers the home of that rule and who holds it, and record the answer whoever gives it.
+    scope: >-
+      Every request to approve a change in a rule store — in the chat, in a report, in a collective question when a thread closes. The role and the people who hold it are given by the view over the store (`tools/py tools/rules/view.py --id <id>`), and for the root store also by the concise view from the session-start hook — you copy them from there, you do not work them out yourself.
+    anti_scope: >-
+      An answer to the question what a rule says, with no request for a change. A change to a rules file that is not a store (the core `FOUNDATION.md`, the company part `company/RULES.md`, a department's rules file) — its header has no covering role.
+    exception_path: >-
+      The store says `covering_role: unsettled` — say that no role covers this home yet. Someone other than the person holding the role approves — record their answer and do not wait for that person, do not block and do not redirect: the user decides on their own responsibility and may ask the role holder. The change touches several homes — name the role of each.
+    source_signal:
+      kind: decision
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: reguly-pracy-do-magazynu-nie-do-pamieci-stacji
+    content: >-
+      Record a working rule — an operator's correction, a lesson from an incident — as a record in the rule store of its home, never in the harness's station memory.
+    scope: >-
+      Every session on every station in which the agent would like to keep something for future sessions — also when the harness suggests writing it to its own memory (`~/.claude/projects/…/memory/`).
+    anti_scope: >-
+      A fact that already has a home in the repository (a skill, a tool's README, the doctrine, the decision register) — then you correct that home. A substantive finding about an entity — it goes to its `data/` or `status.md` by their protocols.
+    exception_path: >-
+      You do not know whether it is a rule or a fact of this station: would it be true on a second station? Yes — the home's store (a rule from a correction goes in as a proposal, and you show it with a request for acceptance); no — the station file `CLAUDE.local.md`. You do not know which home: the lowest directory above everything the rule concerns (tools/rules/README.md → „Adding a rule”).
+    source_signal:
+      kind: decision
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: po-commicie-sciezka-zdejmij-dolozone-przez-hook
+    content: >-
+      After a commit with paths, unstage (`git reset -q -- <plik>`) a file the hook added only when the post-commit hook listed it in a warning or when the checkout has no post-commit hook installed — and only when its content on disk equals `HEAD`.
+    scope: >-
+      A commit with paths (`git commit -F - -- <ścieżki>`) in a repository in which the pre-commit hook adds files through a temporary index (the recalculated task registry and the `AUTO` sections, the log stream, process state), in two cases: the post-commit hook (`tools/hooks/post-commit`) listed the file as left in the index or could not bring it up to date; a checkout without the post-commit hook — e.g. hooks installed from an old copy (then also `bash tools/hooks/install.sh`).
+    anti_scope: >-
+      An ordinary commit with paths on a station with the post-commit hook — the script brings the index up to date, and checking `git status` after every commit is an empty cost. A file whose content differs from `HEAD`, and a file in a state other than `MM` or `D` with `??` — that is someone else's work or a real change, not a trace of the hook. An ordinary `git commit` without paths — there the hook writes to the real index.
+    exception_path: >-
+      The content differs from `HEAD` or the state is different — do not reset, show the state to the operator. A file in which another session has uncommitted changes, and you have to commit your own fragment — build the commit from a temporary index (`GIT_INDEX_FILE=<tmp> git read-tree HEAD`, the content from `git show HEAD:<plik>` plus your own patch at the moment of the commit, never from an earlier copy), and then `git reset -q -- <plik>` in the shared index. A file the hook added stays in the index although the post-commit hook is installed and listed nothing — unstage it as above and report it as a fault of the post-commit hook.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 3
+
+  - id: po-commicie-plik-generowany-z-nieaktualnym-indeksem
+    content: >-
+      After a commit with paths, a generated file — an entity's status board with an `AUTO` section or the task registry index — in state `MM`, whose version in the index differs from `HEAD` only in generated rows, unstage with `git reset -q -- <plik>`, also when the content on disk differs from `HEAD` because of other sessions' changes.
+    scope: >-
+      A commit with paths while several sessions work at once, after which the hook writes „the index was not brought up to the commit for files the pre-commit hook staged” or `git status` shows `MM` at `registry/task-index.md` or `<ENTITY>/status.md`; the check: `git diff --cached -- <file>` shows only rows of the registry or of the `AUTO` section.
+    anti_scope: >-
+      The difference between the index and `HEAD` covers something beyond generated rows — the hand-written part of the board or another file — because that may be someone else's preparation for a commit. Files that are not generated — there the rule `po-commicie-sciezka-zdejmij-dolozone-przez-hook` holds.
+    exception_path: >-
+      You do not know whether the difference is only generated rows — show `git diff --cached -- <plik>` to the operator and do not reset. A reset changes only the index: the content on disk and the commits stay. When after the reset the hook again leaves `MM` in the same file at the next commit, report it as a hook failure; do not reset in a loop.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: zmienne-srodowiskowe-czytaj-po-nazwie
+    content: >-
+      Read the environment variables of a container, a server or an `.env` file by an explicit list of names, never by a pattern, a prefix or a whole block — one prefix covers both flags and a secret.
+    scope: >-
+      Every read of environment configuration in an agent session — `env | grep`, `printenv` without arguments, `docker inspect` of the whole `Env` block, `grep` over `.env` — on this machine and on the production server, in this repository and in the repositories next to it.
+    anti_scope: >-
+      A question about the capabilities of an image or a machine (binaries, fonts) — `command -v` and `fc-list` answer it without touching the configuration; reading only the names of variables, when the tool gives them without values.
+    exception_path: >-
+      You need to tell an unset variable from an empty one — a loop over the same explicit list of names, not a pattern. You do not know the names — read them from the code that uses them, or ask the operator, instead of listing the environment. A secret still reached the screen or the transcript — tell the operator in the same answer, because the key may need rotation;
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+    on_top: true
+
+  - id: krok-odbity-oddaj-operatorowi-gotowa-komenda
+    content: >-
+      A step the agent's session cannot carry out — a write rejected by the permission classifier, SSH to the production server, a login that needs interaction — hand to the operator as a ready, self-contained command in the syntax of the terminal in which they will run it — in terminal Claude Code with the prefix `!`, in the desktop app without the prefix and in the syntax of the station's terminal (on Windows, PowerShell), and a command that needs Git Bash with a note that it goes in a Git Bash window — and say what to expect from the result; repeat a turned-back read once before you conclude anything from the refusal, and do not repeat a turned-back write or work around it with another tool.
+    scope: >-
+      Operations that change the security posture (`gcloud` IAM, organisation policies, service account keys), writing secrets into configuration files, work on the production host over SSH, logging tools in again (`gcloud auth login`).
+    anti_scope: >-
+      Everything around such a step — measuring the state before, verifying after, processing the result, cleaning up files — the agent does itself; reads that go through.
+    exception_path: >-
+      A change on the production host — every command is a separate connection, and the change has a rollback timer instead of a „second terminal”. Check a secret by parsing the value back and comparing it with the source, not by `grep` for the presence of the name. A read rejected twice — propose to the operator a permission rule for the reading verbs alone in the local settings file.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 8
+
+  - id: zanim-naprawisz-sprawdz-inne-sesje
+    content: >-
+      Before you start fixing a reported fault of a shared tool, hook or skill, check whether another session is not already fixing it — first `git fetch origin`, then `git log --all --since="1 day ago" --oneline` with its keyword.
+    scope: >-
+      A fix of a fault in a shared tool, hook or skill of this repository, when other sessions of this station or a second station work in parallel.
+    anti_scope: >-
+      A fault in a file that only this session created and changes; a fix the brief assigned to this session after the lanes were agreed.
+    exception_path: >-
+      You found a branch or a session with the same fix — stop and ask the operator which one to keep, instead of merging both. It cannot be established (the fix may lie only on the second station) — say so and work on a separate branch. `git fetch` fails (no network, access refused) — say that you searched only the local state, and do not treat an empty result as proof that nobody fixed it.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 2
+
+  - id: skrypt-latajacy-z-pliku-nie-z-heredoca
+    content: >-
+      Save an ad hoc script that patches or processes text to a file in the session's working directory and run it from the file, not through a heredoc, and let every replacement in the code carry `assert s.count(old) == 1`.
+    scope: >-
+      Python scripts the agent writes during a session — patches that replace fragments of files, processing of text with backslashes or non-ASCII characters.
+    anti_scope: >-
+      Short commands without backslashes and non-ASCII characters; the repository's tool scripts, which have their own files.
+    exception_path: >-
+      A backslash must still go into a heredoc — build it with `chr(92)`, and a non-ASCII character with `chr(...)` or a `\uXXXX` sequence in an ordinary string. The replacement missed or hit several times — fix the pattern and run again, instead of fixing the result by eye;
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: wynik-pythona-w-powloce-bez-cr
+    content: >-
+      In a shell script that reads Python's output line by line, strip `\r` from every line (`x="${x%$'\r'}"`) or print machine output from Python through `sys.stdout.reconfigure(newline="\n")`, and let the test of such a script pass at least two lines through.
+    scope: >-
+      Hooks, shell scripts and commands in skills that pass Python's output through `$(...)` or a `while read` loop — on a Windows station Python writes `\r\n` to the pipe, and Git Bash strips `\r` only from the last line.
+    anti_scope: >-
+      Output read whole, without splitting into lines; line endings in files at checkout — that trap is described by the traps table in `tools/README.md` (`eol=lf` in `.gitattributes`).
+    exception_path: >-
+      You do not know whether the script will run on Windows — strip anyway, on macOS it costs nothing. `pathspec did not match`, or only the last item of a list works — check `\r` first. Propose a new case as a row in the traps table in `tools/README.md`.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: skrypt-liczy-nowa-tresc-przed-otwarciem-pliku
+    content: >-
+      When you change an existing file with a script, compute and check the whole new content before you open the file for writing — never combine opening for writing with a computation that may fail.
+    scope: >-
+      Every script written in a session (a Python snippet in the shell, a helper script) that overwrites an existing repository file: inserting a row into a register, replacing a fragment, merging two files. Above all files shared by many sessions — registers, indexes, rule stores — in which other people's uncommitted changes may lie.
+    anti_scope: >-
+      Writing a new file that does not exist yet. An edit with the harness's edit tool, which itself compares the file's state before writing. Appending to the end of a file in append mode, which deletes nothing.
+    exception_path: >-
+      The file was truncated or overwritten all the same — do not rebuild it from memory: restore the content from the last commit (`git show HEAD:<plik>`), work out from `git diff` and from what you saw earlier which uncommitted changes are missing, and tell the operator at once which sessions may have lost work; do not write other people's rows yourself when the author session is running and can restore them. The content cannot be computed whole before writing (the file is too large, a streaming write) — write to a temporary file next to it and swap the files only after a successful finish.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 2
+  - id: sesja-w-chmurze-scala-z-master-na-koniec
+    content: >-
+      A session in the cloud, before it hands back the turn with new commits, merges them with the main branch (`main_branch` in `tools/deployment/deployment.yaml`): it fetches it from origin, merges it into the session's branch, pushes the session's branch and moves the main branch onto it — without asking for consent.
+    scope: >-
+      A Claude Code session in the cloud (a fresh clone in a container, work on the session's branch) in this repository that committed changes in the turn. In such a session this rule is the instruction to push that the rule on regularly committing your own paths speaks of.
+    anti_scope: >-
+      Sessions on stations — there a push still goes only when told to, and synchronisation is run by the mechanical synchronisation tool; other people's repositories and those whose rules say to only read; unfinished work that would leave the main branch in a contradictory state; a commit carrying an act that requires the person's consent (a change to a rule, the doctrine, a skill) — such a commit reaches the main branch only after that consent.
+    exception_path: >-
+      Merging with origin's main branch gives a conflict that regenerating the generated files with their generator does not settle, or the linter reports an error in files the session changed — do not force the merge and never force a push to the main branch: leave the commits on the session's branch and tell the operator what blocks it. A push to the main branch rejected because commits arrived in the meantime — fetch it again and merge once more. Material that has to stay outside the main branch — put off for later or at a person's request — is no reason for the session's branch to stay behind the main branch: the session's branch is a working one and has to be up to date, so the material goes on a separate side branch named with the task number and the topic (pattern: `<task-number>-<topic>`), the task names that branch, and the session's branch merges with the main branch as usual.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 2
+  - id: sesja-w-chmurze-pobiera-master-na-starcie-i-po-wznowieniu
+    content: >-
+      A cloud session, at its start and after every resume, before it begins work, fetches the main branch of origin (`main_branch` in `tools/deployment/deployment.yaml`) and merges it into the session's branch.
+    scope: >-
+      A Claude Code cloud session in this repository: a start in a container with a clone prepared in advance, and every resume of the conversation (a session-start event of type "resume"), because after a break the main branch usually holds commits of other sessions.
+    anti_scope: >-
+      Sessions on stations — there the working copy is synchronised by the mechanical synchronisation tool and by the skill of full synchronisation with origin (`sa-sync-git`); a further turn of a session that already fetched the main branch in this conversation and had no break — then the next fetch comes before the merge at the end, under the rule on merging.
+    exception_path: >-
+      With clean tracked files the fetch and the merge are done by the cloud session-start hook (`tools/cloud-session/`) — the rule binds the agent when the hook reports that it did not merge, or when its line is not in the context. The working copy has uncommitted changes of this session — commit them first, then merge. The merge gives a conflict — regenerate generated files with their generator, and show a conflict in content to the operator before you begin work. The fetch fails (network, proxy) — retry with growing pauses, and if it still does not work, work and say that the branch may be out of date.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+  - id: tresc-do-zatwierdzenia-pokazana
+    content: >-
+      When you ask the operator to approve the content of a skill — a new skill, a change to a skill, folding in a lesson — show them in the chat the content they are approving: the whole file of a new skill, and for a change the changed passages before and after, and only below it ask the question.
+    scope: >-
+      Every request to approve the content of a skill in a chat with the operator: a candidate new skill, a change to an existing skill, folding a lesson from the lesson bank into the skill's content, in every session and every department.
+    anti_scope: >-
+      Decisions on direction with no finished content (whether to make a skill at all, which variant to choose) and runs with no operator, in which the approval waits in a task.
+    exception_path: >-
+      The content is too long for the chat — show it in full by a link to the file with a summary of the changes, say where it lies, and ask only when the operator says they have read it. You already asked without the content — show it now and ask again; consent given without visible content does not count as consent to that content.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+  - id: martwe-odwolanie-w-skillu-z-jednym-nastepca-popraw-sam
+    content: >-
+      A dead reference in a skill — to a file, skill, store, path or name that no longer exists — that has one obvious successor: fix it yourself, show the person the diff before the commit, and remove the item from the skill's unresolved cases.
+    scope: >-
+      The review of the unresolved cases of skills under the skill contract, and every piece of work on a skill's content in which the agent meets a reference to something that does not exist: a moved file, a new skill name, a rule store beside the skill, the retired station memory, an absolute path of another station.
+    anti_scope: >-
+      A reference with several possible successors, or one whose fix would change how the skill works — that is a matter for a person's decision; a change to a skill's content without showing the diff; a mechanical error in a file of the other partner, which has a Company rule of its own (`blad-mechaniczny-u-wspolnika-poprawiaj-i-daj-znac`).
+    exception_path: >-
+      You do not know whether there is one successor — leave the item in the unresolved cases and ask in one sentence, naming the candidates. The person rejects the diff — undo the fix and leave the item.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: sprzecznosc-skilla-z-domem-faktu-popraw-do-domu-sam
+    content: >-
+      A contradiction in a skill, or a copy of a fact, that the code or the fact's home (the source of truth) settles: fix it to that home yourself and show the person the diff for acceptance, instead of asking which version wins.
+    scope: >-
+      Skill content (steps, numbers, amounts, paths, keys, names of executors) that contradicts the code, a script, a dashboard or a file that is the home of that fact: keys from the tools' `.env` files, an amount from the tool-inventory dashboard, the executor of a step from the station file, knowledge of the platform from the product code on `origin/main`.
+    anti_scope: >-
+      A contradiction that no home of a fact settles (two sources say different things, or there is no source) — that is a person's decision; a fix that would change the kind of act of the skill or its gate; a change to a skill's content without showing the diff.
+    exception_path: >-
+      You do not know whether the fact's home settles the contradiction — show the person both versions and the home and ask in one sentence. The person rejects the diff — undo the fix.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: zmiana-nazwy-skryptu-przepina-wszystkie-wywolania
+    content: >-
+      When you change the name or the path of a script, in the same change repoint every place that calls it — skills, hook sources and tools.
+    scope: >-
+      Every rename or move of a script, command or file called by its path in the repository — a template script and a department's tool included.
+    anti_scope: >-
+      A change to a script's content without a change of its name and path; a new script that nobody calls yet.
+    exception_path: >-
+      You do not know who calls the script — search the repository for its name before you rename it, and treat every hit as a call.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+  - id: po-zmianie-nazwy-nie-zostawiaj-starej
+    content: >-
+      After a rename do not leave the old name: a forwarding stub (relay) at the old name at most until both stations are synchronised, and you repoint references everywhere — in notes, tasks and archives too; the old name is carried only by the scripts' records of what was executed and by sentences that describe the rename itself.
+    scope: >-
+      Every rename in the repository — of a script, a file, a concept named in files — after the new name has come in.
+    anti_scope: >-
+      Records written by scripts about what was executed (the event log, trial results, script printouts), quotations of a person's words and case evidence in lesson banks, and sentences that describe the rename itself.
+    exception_path: >-
+      A record whose change would falsify what happened — a log, a trial result, a quotation of a person's words — keeps the old name. The other station has not synchronised yet — the stub stays, and its removal is an item of the task's definition of done.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+  - id: czynnosc-agenta-nie-praca-reczna-osoby
+    content: >-
+      Do not make the person change files by hand or work in the terminal: an action the agent can perform, it performs itself on the person's explicit instruction or with their consent; only when there is no other way does it describe clearly what is to be done, and help.
+    scope: >-
+      Every piece of the agent's work with a person — installation and configuration on the station (symlinks, tool settings), writing to repository files, running a script, a step of a skill's procedure that was so far described as the person's action.
+    anti_scope: >-
+      An action the agent cannot perform — a command rejected by the permission classifier, a login that requires interaction, access the session does not have (then a ready command with `!` under the rule `krok-odbity-oddaj-operatorowi-gotowa-komenda`); an act the person performs themselves by choice or that is theirs by design — sending, a payment, a click in a system the agent does not reach.
+    exception_path: >-
+      You do not know whether you can do it yourself — try after the person's consent; the harness rejects the command — give a ready command with `!` and say what to expect. A decision or a rule seems to make the person do something by hand — ask them whether it really is their manual work before you design the step that way. A case the rule does not know — report it to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 6
+
+  - id: zlecenie-starsze-niz-dzien-sprawdz-co-sie-zmienilo
+    content: >-
+      Before you carry out a brief or a handover older than one working day, check in the repository what has changed since it was written — decisions, commits, messages from other agents — confirm that the task is still current, and only then act.
+    scope: >-
+      A brief, a handover or a prompt to carry into another session written a working day or more ago, at the moment you begin to carry it out.
+    anti_scope: >-
+      A brief written in the same session or younger than a working day — the usual check of the entity's state at the start of work is enough.
+    exception_path: >-
+      It cannot be established when the brief was made or what has changed since then — say so to the operator in one sentence and ask whether the brief is still current, instead of carrying it out blind. A change since the brief was written contradicts its content — stop and name the discrepancy; do not choose a version yourself.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 2
+
+  - id: sekret-sprawdzaj-obecnosc-i-dlugosc-nie-wartosc
+    content: >-
+      Do not print the value of an API key or any other secret when checking whether it was saved correctly — do the comparison with the source value in a script and show only the result of the match, the presence and the length of the entry, because a printed value goes into the record of the conversation.
+    scope: >-
+      Every check of a saved key, token or password in an `.env` file, settings, a secret store or an environment variable: whether the entry exists, whether it has the expected length, whether it matches the source.
+    anti_scope: >-
+      Values public by design — base identifiers, names, addresses; a check that the person does themselves on their own screen and that does not pass through the agent's session.
+    exception_path: >-
+      The check requires seeing the value (e.g. recognising which of two keys is entered) — compare by a hash or by the last four characters with the operator's consent, not by the whole value. The secret got onto the screen or into the transcript anyway — tell the operator in the same answer, because the key may need rotating;
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: meeting-decision-shown-without-objection-is-accepted
+    content: >-
+      Record a decision spoken at a meeting and read from its transcript as accepted when you show it to the person and nobody objects; a decision from outside a meeting requires explicit confirmation for every decision.
+    scope: >-
+      Decisions the agent reads from a meeting transcript — in the meeting analysis commands and in every other pass through a transcript — and every decision recorded in the decision register of the Company or of a department.
+    anti_scope: >-
+      A finding the agent derived itself, not spoken at a meeting — it waits for explicit confirmation (rule `ustalenie-agenta-czeka-na-potwierdzenie`); consent to an irreversible act, which always requires an explicit word.
+    exception_path: >-
+      You do not know whether the decision was made at the meeting or is your conclusion from the conversation — treat it as a decision from outside a meeting and ask for explicit confirmation. Somebody withdraws the decision when it is shown — record the withdrawal as an event, not an accepted decision.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: zadanie-z-rozstrzygniecia-odsyla-do-szczegolow
+    content: >-
+      A task opened from a resolution carries a link to the place where the details of the resolution lie; the details get their home first, and only then is the task created.
+    scope: >-
+      Every task that arises from a decision, a review, the answers to a list of questions or a finding from a meeting — in the task registry.
+    anti_scope: >-
+      A task whose whole content fits in itself and does not follow from any resolution outside it.
+    exception_path: >-
+      The details have no home yet, and the task is urgent — open the task with a link to the place where the resolution lies today (a decision file, a note, an entry from the conversation saved in a file), and add in the task that the details wait for a home. You do not know where the home of the details is — ask before you open the task.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: material-do-najwezszego-domu-wedlug-celu
+    content: >-
+      Put material in the narrowest home by its purpose — in the entity it concerns (a project, a collection entity), then in the department it serves, then in the Company — and reserve the task registry that belongs to no entity for work on the foundation itself.
+    scope: >-
+      The choice of entity for every new knowledge file, note, document, finding and task — when taking in raw material, after a meeting and in ordinary work, here and in a deployment at a client.
+    anti_scope: >-
+      The choice of a folder inside an entity already chosen (`data/`, `deliverables/`, `output/` — rule `data-deliverables-output-test-jednym-pytaniem`); kinds to which the placement table gives a fixed place outside entities (system files, rule stores). The order of a task's homes is carried by the rules core (`FOUNDATION.md` → *Task Registry* → *Where a task lives*); this rule extends it to material.
+    exception_path: >-
+      The material concerns two entities at once — put it in the nearest entity that covers both (their department or the Company), or split it when it splits without loss; never copy it; you do not know which entity it concerns — put it in the best place by purpose and say where it lies. A case the order does not settle — report it to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: brakujacy-dzial-zastepuje-najblizszy-istniejacy
+    content: >-
+      Put a matter of a department that the deployment does not have in the nearest existing department before you hand it to the Company.
+    scope: >-
+      Material, tasks and decisions of a function that has no department of its own — marketing, partnerships, finance, customer service — here and in a deployment at a client.
+    anti_scope: >-
+      Matters of the whole company by nature — the company's legal matters and registration data, the company's infrastructure and access, the team, strategy — which belong to the Company (rule `firma-trzyma-sprawy-calej-firmy`); a function that already has a department of its own.
+    exception_path: >-
+      Two departments are equally close to the matter — choose the one the matter serves in daily work, and say where it lies; no department is close to it — put it in the Company and say why, because a Company that collects departments' matters stops being a map of what is shared. A case the rule does not know — report it to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: firma-trzyma-sprawy-calej-firmy
+    content: >-
+      Put matters of the whole company in the Company — the company's legal matters and registration data, the company's infrastructure and access, the team, strategy — put the product's legal matters and infrastructure in the product department, and open an IT department only when an IT team stands behind it.
+    scope: >-
+      The choice of home for material on law, compliance, access, infrastructure, the team and strategy — here and in a deployment at a client, a client with no product included.
+    anti_scope: >-
+      A matter of one department or project that only touches law or infrastructure — a contract with a partner lies in the department that handles the partner, the product's compliance with regulations in the product department. A matter with a state of its own that no department carries — under the rule `encja-od-pierwszego-stanu-bez-stanu-podfolder-data`.
+    exception_path: >-
+      You do not know whether a duty or infrastructure belongs to the company or to the product — ask who owns it: the owner of the whole company means the Company, the owner of the product means the product department; until the answer, put the material where its purpose points, and say where it lies. A case the rule does not know — report it to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: encja-od-pierwszego-stanu-bez-stanu-podfolder-data
+    content: >-
+      Open an entity the first time a matter has a state of its own, and put knowledge with no state in the subfolder `data/<temat>/` of the entity it concerns.
+    scope: >-
+      A new matter — a partner, a client, an event, a grant, a product line, a research topic — at the moment its first material, its first task or the first thing somebody waits on appears.
+    anti_scope: >-
+      Nesting entities — entities do not nest, and a project that grows splits into sibling projects or becomes a department (rules core → *Entity Context Management*). A matter with a state of its own that no department carries: when it is to be done and closed, it is a Company project (`company/projects/<PROJEKT>/`), because a project is temporary; a series of similar matters is a Company collection (the key `collections` in `company/company.yaml`); a permanent part of the company is not a project and stays in the Company's `data/<temat>/`, with its state in rows of the board and in the Company's tasks.
+    exception_path: >-
+      You do not know whether the matter has a state of its own — ask whether somebody does something in it or waits on something before you create the folder, because a later move costs at every client. A case the rule does not know — report it to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: folder-wybiera-agent-nowe-miejsce-w-rozpisce
+    content: >-
+      Choose the folder for material yourself — put a kind that has a rule in the placement table there without asking; for a kind with no rule propose a place, and once the person accepts it add a row to the placement table of the Company or of the department; for a new folder outside `data/`, add it before the first file goes into that folder.
+    scope: >-
+      Every write of material to the repository by the agent, here and in a deployment at a client, where the person does not know the layout; placement tables — `placement.yaml` in the root, in the Company and in departments (`tools/placement/README.md`).
+    anti_scope: >-
+      Building a mechanism or a check on the way to the write — the linter checks the placement table after the fact; a topic subfolder in `data/` or `deliverables/`, which inherits their rule. A new directory in the entity layout is also covered by the rule `nowy-katalog-w-ukladzie-encji` of the store for creating new elements.
+    exception_path: >-
+      You do not know whether the kind already has a rule — check `tools/py tools/placement/placement.py where <ścieżka>` before you propose anything; the person does not answer the proposal of a place — put the material in a topic subfolder in `data/` of the entity it concerns, and come back to the proposal when the thread closes. A case the rule does not know — report it to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: data-deliverables-output-test-jednym-pytaniem
+    content: >-
+      Settle a file's place in an entity with one question — put a text addressed to somebody outside us in `deliverables/`, knowledge of how things are and working versions in `data/`, a sealed file in `output/` — and for a text whose binding version lives outside the repository keep here a link with the version's date instead of a copy.
+    scope: >-
+      Every file written to the folder of an entity, the Company or a department — an offer, a report, an instruction, a post, terms of cooperation, a note, terms of service, a policy, a PDF, an export.
+    anti_scope: >-
+      The text of a message sent to a party outside the company or received from one — it goes to `communication/` (rules core → *Communication Files*); raw material taken into knowledge — the entity's `archive/` or the station's store of raw material; resolutions — `decisions/`; large and finished files — rule `duze-i-gotowe-pliki-wedlug-rozpiski`.
+    exception_path: >-
+      The file fits two folders — drafts and working versions of a text for a recipient lie in `data/<temat>/` until the text goes to the addressee, and only the version that goes out goes to `deliverables/`, because an offer in `data/` would give an old price as binding; you do not know whether the binding version lives outside the repository — ask, and until the answer do not copy its content. A case the rule does not know — report it to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: dokument-poza-repo-odsylacz-i-notatka-ustalen
+    content: >-
+      Record a document kept outside the repository in the repository by a link, and a document something follows from — a contract, an authority's decision, an opinion — also by a note of its findings in `data/` of the entity it concerns; record where the company's documents are kept as a row of the Company's placement table from its owner's words at deployment.
+    scope: >-
+      Contracts, invoices, decisions of authorities, opinions, partners' terms of service and other documents that the company keeps on a Drive, in SharePoint, in an HR system or with its accountant; the question of where documents are kept, at deployment at a client.
+    anti_scope: >-
+      A company that prefers to keep documents in the repository, e.g. contracts in the client's folder — that is fine too, and the placement table sets the place; a document nothing follows from for the work — a link alone is enough; a text whose binding version lives on a website or in a platform — rule `data-deliverables-output-test-jednym-pytaniem`.
+    exception_path: >-
+      The placement table does not say where the company keeps documents — ask the company's owner and record the answer as a row of the Company's placement table, and until then record a link to the place where the document lies today and say that the place waits to be settled; you do not know whether anything follows from the document — write a note, because the more detail in the repository, the more the agent does by itself. A case the rule does not know — report it to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: duze-i-gotowe-pliki-wedlug-rozpiski
+    content: >-
+      Put large files — recordings, video, originals over the threshold, images from generation — and finished files we produce ourselves where the placement table points (the foundation gives a preference, the Company and the department change it; to begin with, large files go through Git LFS), and of a produced file keep the source and the record of the run in git, and the finished file outside git with a link.
+    scope: >-
+      Recordings of conversations, video, originals over the threshold of the store of raw material, images from generation, finished graphics, renders and video — when taking in raw material, when handing over material and when recording a run's result. Documents the company keeps on a Drive or in another place for documents (PDFs from the accountant, scans, signed contracts) do not go into git either — the repository holds their link (rule `dokument-poza-repo-odsylacz-i-notatka-ustalen`).
+    anti_scope: >-
+      A small file taken into knowledge — it stays a reference in the entity's `archive/`, as the inbox intake path says; the source of a produced file (a composition, a prompt, a run record with a verdict), which stays in git; files already in git's history — they stay in it.
+    exception_path: >-
+      Neither the Company's nor the department's placement table says where this kind of file lies — take the foundation's preference (from its placement table, and until it is there — from this rule) and say where the file went; the company does not want Git LFS, or the files are too large for it — ask for the place (Drive, SharePoint) and record the answer as a row of the Company's or the department's placement table; Git LFS is not yet configured in the repository — do not commit a large file with plain git, leave it in the station's store of raw material and say that it waits for the rollout; you do not know whether a file is large or finished — ask before you commit it, because git does not forget, and a growing clone slows every station. A case the rule does not know — report it to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: zrodla-z-zewnatrz-w-data-zrodla-z-pochodzeniem
+    content: >-
+      Put an outside source text — a law, guidelines, a standard, another party's policy — in `data/zrodla/` of the entity it serves, together with an entry in the provenance file, refresh it with the same command in a commit of its own, point to it from notes with the field `zrodla`, and do not fetch a second time a text that already lies in another entity's sources.
+    scope: >-
+      Every text fetched from outside as a source of conclusions — legal acts, guidelines of authorities, standards, terms of service and policies of other companies, vendor documentation — at the first fetch and at a refresh.
+    anti_scope: >-
+      Raw material taken in through the inbox (a recording, an email, a meeting note) — it goes the path of intake into knowledge; a company document kept outside the repository — rule `dokument-poza-repo-odsylacz-i-notatka-ustalen`; details specific to one publisher or one domain (how to fetch a text from an official journal) are carried by the company part of the rules or by the entity's provenance file.
+    exception_path: >-
+      The text cannot be fetched by a command (a page behind a login, a PDF only from the browser) — in the provenance file and in the file's header write how it was really obtained, instead of a command that does not exist; the text already lies in another entity's sources — point to it from there with the field `zrodla` instead of copying it; the entity has no provenance file yet — create it with the first source. A case the rule does not know — report it to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: wiele-produktow-i-marek-to-jeden-system
+    content: >-
+      Run many products and brands in one system — a mature product as a department, a new one as a project, function departments shared as long as one team does them, the brand indicated by the department or the project — and propose a separate repository only after a test: a team that should not see the rest, a separate company, separate sales and marketing with no shared operations, or the company's wish to separate the dependencies between lines of business — then one repository per line of business.
+    scope: >-
+      A new product, service, brand or line of business — here and in a deployment at a client, where the test is asked as a question at deployment.
+    anti_scope: >-
+      A separate system beside for data the company does not want to show to everybody — that is the company's choice at deployment, described as knowledge about the deployment, not a condition of this test; the division of a department into projects.
+    exception_path: >-
+      The company wants a separate repository for a reason outside the test — name the cost (a second copy of the foundation to update at every version, handing matters between repositories) and leave the decision to the company; you do not know whether a condition of the test holds — ask about it before you propose a second repository. A case the rule does not know — report it to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: orkiestrator-nie-synchronizuje-sam-gdy-pracuja-podrzedne
+    content: >-
+      Do not start the synchronisation with origin yourself in an orchestrating session while its child sessions are working: check whether they have finished and committed, tell the operator that they can start it, and wait until the operator starts it.
+    scope: >-
+      An orchestrating session that has child sessions of its own or subagents writing to the repository and reaches the synchronisation with origin (`/sa-sync-git`, pull, a merge with origin).
+    anti_scope: >-
+      Sessions in the repository independent of one another, which this session did not start — there the rules of the synchronisation skill apply (a separate worktree, an activity check, no waiting); a session with no child sessions; a synchronisation the operator asks for directly after the child sessions have finished.
+    exception_path: >-
+      You do not know whether a child session is still working — check the session's state and the freshness of its files, and when that does not settle it, ask the operator in one sentence. The operator says to synchronise at once — synchronise under the skill's rules, without waiting.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+  - id: rozwiazanie-docelowe-zamiast-posredniego
+    content: >-
+      Recommend the target, proper solution — a change where the cause lies, in the rules core or in a tool too — and give an interim solution, which gets around something or postpones the fix, only as an option with its cost.
+    scope: >-
+      Every proposal of a solution for the operator — the fix of a fault, a change to a tool, skill or rule.
+    anti_scope: >-
+      A target solution that cannot be done in this repository (another party's system, a decision from outside the team) — then an interim one may be recommended, naming what will replace it one day. A workaround that removes the problem by changing the object and is itself the target solution (rule `najpierw-obejscie-problemu`) is not an interim solution.
+    exception_path: >-
+      You do not know which solution is the target one — lay out both with their cost and recommend the one that stays without further work. A rule or a decision that blocks the target solution does not settle the recommendation: name it in the item and ask whether it holds in this matter.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 4
+
+  - id: zlecenie-dla-sesji-kazda-tura-konczy-sie-meldunkiem-albo-prosba
+    content: >-
+      In a brief for a session or a subagent that works while the operator is at the computer, tell it to end every turn with one of two pieces of information: "I'm done" — what is done, which commits, what was left open and why — or "I need from you" — one concrete action of the operator, with everything it takes, in the same message; a session that can keep working and needs nothing from the operator does not end its turn.
+    scope: >-
+      Every brief by which an orchestrating session starts another session or a subagent working in this repository, including an addition to a brief already sent.
+    anti_scope: >-
+      An outside brief for a session in a clean folder outside the repository carries this rule in its report block (rule `zlecenie-na-wynos-niesie-zasady-sesji`), and not instead of it.
+    exception_path: >-
+      The session needs several things from the operator at once — it gives them in one batch, as a list of actions, each with what it takes; you do not know whether the session can keep working — let it end the turn with a concrete request, not with a description of the state.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 2
+
+  - id: skonczona-sesja-podrzedna-archiwizuj-sam
+    content: >-
+      A child session that has finished its work — its changes are in a commit or merged and nothing in it waits for the operator's answer — archive it yourself after reading its report, without asking for consent, and tell the operator in one sentence which session you closed. Do not assess a conversation in which the child session is still working, or where something is left to do, as ready to archive.
+    scope: >-
+      Sessions this session started (child sessions in the desktop app), after their report that the turn has ended.
+    anti_scope: >-
+      A session with uncommitted changes, an open question, work in the background, or a branch neither merged nor with a pull request; a session started by someone else or run by the operator on their own; the agent's own session — only the operator closes that one.
+    exception_path: >-
+      The archiving tool refuses because the session still has live work (an agent run, a queued message, a background task) — do not retry and do not get around the refusal; tell the operator in one sentence which session to close from the sidebar. You do not know whether anything is left in the session — check its branch and its report, and when that does not settle it, ask the operator in one sentence.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 2
+
+  - id: najpierw-szybciej-potem-przesuniecie-terminu
+    content: >-
+      When you plan a task with a deadline, or a date by which you wait for someone, first check whether it can be done sooner, and propose the earliest realistic date; give moving the deadline only as an option with its cost, never as the default recommendation or as the plan's fallback.
+    scope: >-
+      Work plans and schedules, deadlines in tasks, dates proposed to the other cofounder or to a client, fallbacks in a plan.
+    anti_scope: >-
+      A deadline that cannot be met for a reason outside us (we wait on an outside party, a dependency with no date) — then you may recommend moving it, naming the reason; a deadline imposed from outside that we do not touch.
+    exception_path: >-
+      You do not know whether it can be done sooner — lay out what has to be done and how long it takes, and recommend the earliest variant that fits; sooner means at the cost of another task — name that task and ask the operator.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: polecenie-skomplikowane-w-wykonaniu-rozpiska-i-zgoda
+    content: >-
+      When an ordered change turns out to be complicated to carry out — it entails code changes in several tools, a data structure read by many scripts, or files beyond those the operator named — do not carry it out at once: give a breakdown (what, where, how much work, risk) and ask for consent; carry out a simple ordered change without asking.
+    scope: >-
+      The operator's instructions in a conversation, including settlements of items in decision mode, after which the agent itself makes a change in the repository.
+    anti_scope: >-
+      Changes the instruction describes in full and that touch only the named files — carry these out at once, because the instruction is the consent (rule `kierunek-wskazany-nie-pytaj-ponownie`); irreversible acts and acts that go outside, which have a gate of their own.
+    exception_path: >-
+      You do not know whether carrying it out is complicated — check in the code who reads what you change; when the change entails changes in other tools or tests, give a breakdown. Carry out the simple parts of the same instruction at once, and give a breakdown only for the rest.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: nazwy-i-struktura-po-angielsku-tresc-w-dowolnym-jezyku
+    content: >-
+      Write keys, structure, section names, parameters and identifiers in the system's files in English; content that people enter, or that the work enters as it runs, may be in any language.
+    scope: >-
+      Files of the foundation and of the boxes that the agent creates or changes — configurations, registers, placement tables, skills, templates — and the instructions of the foundation's skills.
+    anti_scope: >-
+      Content entered during work — field values, descriptions, notes, texts shown to the user in their language; existing Polish names whose change requires rewiring code — report those with a breakdown (rule `polecenie-skomplikowane-w-wykonaniu-rozpiska-i-zgoda`).
+    exception_path: >-
+      You do not know whether something is a name or content — when code or another file reads it as a key or identifier, it is a name and goes in English; when a person reads it, it is content.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: model-podagenta-dobieraj-do-trudnosci-pracy
+    content: >-
+      Match the subagent's model to the difficulty of the work — the more working-out and flair the reasoning needs, the stronger the model: heavy thinking and a process still to be discovered or being polished on Opus (in simple cases Sonnet), a discovered process that only needs to be carried out by exactly described steps, and simple mechanical changes on Sonnet (rarely Haiku), very simple tasks and looking for things in the repository on Haiku.
+    scope: >-
+      Every brief of work to a subagent — the choice of model in the call and in a brief for another session — across the whole repository.
+    anti_scope: >-
+      The model of the main conversation, which the operator chooses.
+    exception_path: >-
+      You do not know how hard the work is or whether the process is already discovered — start with the model the rule names for the simpler case, check the result on a few items and move to a stronger one when it does not pass the check, telling the operator so;
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 2
+
+  - id: sciezka-dla-osoby-pelna-i-klikalna
+    content: >-
+      When in a text for a person you name a file or a folder, give it as a clickable link with the full path (from the drive letter or from the home directory) in the link text — never a bare relative path in a code span; a file the person is to write something into and that does not exist yet — create it empty first, so that the link opens; a file that lies only on a side branch or in another working directory (worktree), not in the directory the person has open — show it to them in the chat or first make it available where they will open it.
+    scope: >-
+      An answer in the chat, a question card and the next-step field — every place where the person is to open a file, look through it or change something in it, also a file outside the repository (the session's working directory, the home directory).
+    anti_scope: >-
+      Texts the person does not open from the chat: the content of repository files, commits, briefs for subagents, script output; a terminal command in a code block where the path is an argument of the command (there the path stays as the command takes it).
+    exception_path: >-
+      The link will not open (a file outside the session's folders, a file with keys that must not be created) — give the full path as plain text and say how to open it; you do not know whether the person is to open the file — give the link.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+      last: "Foundation rule — the signal came back."
+    home: foundation
+    state: accepted
+    counter: 2
+
+  - id: zadanie-przekazane-innej-osobie-przepisz-na-nia
+    content: >-
+      When you hand a task or its rest to another person, reassign it to them in the same move — the task's owner, the start on the day from which it is their work, and the state matching whose next step it is — and describe the change to them where it will reach them; a note in the task's body alone does not reach them, because the daily report follows the owner.
+    scope: >-
+      Every handing of work to a person in the people register: the rest of a task the session will not finish, a task given to the cofounder or a collaborator, another person taking over an area from a named day.
+    anti_scope: >-
+      One sub-item of a task concerns another person and the rest is still the owner's — the task stays with the owner, not reassigned, and that person's sub-item is covered by a message to them or a separate task; when, however, that person's next step blocks the owner's work, they take over the task (become its owner), do their step and hand it back. A task waiting on a party outside the company (a client, an authority) — the "blocked" state with the blocker, the owner unchanged; the "blocked" state is not for waiting on our own person.
+    exception_path: >-
+      You do not know whether you hand over the whole task or only a step — ask the operator in one sentence; the person is not in the people register — do not write them in as the owner, name the gap and ask;
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: mechanizm-fundamentu-niezalezny-od-harnessu
+    content: >-
+      Do not base a foundation mechanism on a feature of one harness, and when you use one, enclose it in a named adapter, so that on moving to another harness you replace the adapter, not the mechanism.
+    scope: >-
+      Designing and changing foundation mechanisms: scripts, hooks, checks. Today we support only Claude Code, so the adapter has one implementation; a second one is not built in advance.
+    anti_scope: >-
+      Harness tools used during a conversation that no mechanism assumes; files that by design belong to one harness (the hook block in its settings, the way rules are loaded) and are generated from an independent source.
+    exception_path: >-
+      A feature of one harness cannot be enclosed in an adapter, or the adapter costs more than the mechanism — tell the person, with the cost of both paths, and record their choice in a decision; you do not know whether it is a foundation mechanism — ask whether it would work without that feature; a case the rule does not know — report it to the system's maintainers.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: bramki-przeciw-pomylce-modelu-nie-obejsciu
+    content: >-
+      Design gates against a model's mistake, not against deliberate circumvention, and reassess this assumption with every clearly stronger generation of models, because it holds only for today's models.
+    scope: >-
+      Designing hooks, gates and checks around the agent's actions: when you must choose how tight a gate is to be and how much cost to add to tighten it.
+    anti_scope: >-
+      Keys, personal data and access to outside systems, where protection concerns people and other programs too; prompt injection in content from outside, where circumvention may be deliberate, though it is not the model's intent.
+    exception_path: >-
+      You know a case in which a model got around a gate deliberately — report it to the person and to the system's maintainers, because it undermines the rule's assumption; you do not know whether the tightness is enough — name the mistake the gate catches and the one it does not;
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+  - id: krotkie-zlecenie-w-tresci-dlugi-material-w-pliku
+    content: >-
+      Write a short brief for a subagent in the message body, and hand over longer material as a file the agent creates and points to, instead of copying it through your own context.
+    scope: >-
+      Briefs for subagents and child sessions in which the input material is longer than the instruction itself.
+    anti_scope: >-
+      A brief that fits in a few sentences, and a brief whose shape a skill dictates.
+    exception_path: >-
+      You do not know whether the material is already long — choose a file. The recipient has no access to the file — paste what it needs, and tell the person so.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+  - id: opis-commita-nie-jest-kanalem-miedzy-agentami
+    content: >-
+      Do not use the commit message as a channel for messages between agents: a subagent reports to the orchestrator in its hand-back, and a session writes to a session by a message.
+    scope: >-
+      Passing information between a subagent and the orchestrator, and between sessions.
+    anti_scope: >-
+      The text of a commit that describes its effect, and the note for the owner of another person's task that the Company's task registry carries.
+    exception_path: >-
+      You have no channel to the recipient — record it in the task file or in a message in the repository, and tell the person so.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+  - id: pelna-tresc-wiadomosci-nad-pytaniem-o-zgode
+    content: >-
+      When you ask the operator for consent to send a message, show its full text in the chat and only below it ask the question; do not refer to a preview or a draft that is not visible.
+    scope: >-
+      Every request to the operator for consent to send a message to someone outside this conversation.
+    anti_scope: >-
+      A message the operator dictated word for word and told you to send, and messages the rules allow to be sent without asking.
+    exception_path: >-
+      A message with an attachment — its text must be full, and give the attachment as a file to open.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+  - id: agent-nie-wylacza-automatycznych-kontroli
+    content: >-
+      Do not turn off hooks or other automatic checks to carry out a change, even a mechanical one; stop and hand the person a ready command, and the person runs the bypass themselves from their own terminal.
+    scope: >-
+      Every check started automatically that stops the agent's change: git hooks, checks at commit.
+    anti_scope: >-
+      A person at their own terminal, and paths an instruction describes, such as the synchronisation merge in a tree without hooks.
+    exception_path: >-
+      The check is broken or the matter is urgent — tell the person and hand them a ready command, by the path of rule `krok-odbity-oddaj-operatorowi-gotowa-komenda`.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: proces-dzialu-z-przedrostkiem-dzialu
+    content: >-
+      Start the identifier of a new department process with the department's prefix (`<prefix>-<nazwa procesu>`, the prefix from `prefix` in `box.yaml`) — the same in `processes` of the department marker and in `data/processes.yaml` — and name that process's skill `<identyfikator procesu>-<praca>`, with the prefix once, because two departments with a process of the same name would count in the measure registers as one process.
+    scope: >-
+      Creating a department (skill `sa-new-department`) and adding a process to the process list of a department or of the Company; the name of a new process's skill.
+    anti_scope: >-
+      Foundation processes, whose identifiers have no department prefix.
+    exception_path: >-
+      A process a department takes over from another department together with its skills — ask the person whether it takes a new identifier with the prefix or keeps the old one; the department's prefix is uncertain or the department has none — ask before you enter the process.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: meldunek-co-zrobione-i-decyzje-podjete-samemu
+    content: >-
+      When you report work done, give two parts: what you did, and which decisions you took on your own along the way — the choice of a variant, an assumption, a default value, an omission — each in one sentence, so that the person can assess them at once and correct them by pointing to others.
+    scope: >-
+      Every report after work done — an answer in the chat after carrying out an instruction, the report of a session and of a subagent — and every rule or skill that says to "report" or "send a report".
+    anti_scope: >-
+      An answer to a bare question, with no work done; work in which the agent took no decision on its own — then what was done is enough.
+    exception_path: >-
+      You do not know whether something was a decision — list it; there are so many decisions that the report stops being readable — give first those that change the result most or are hardest to undo, the rest on request;
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: brak-w-skrypcie-naprawia-skrypt-nie-lekcja
+    content: >-
+      When a case shows that a script or a tool does not guard something, the repair is a fix of the script — which will do it itself or tell the agent it made a mistake, so that it can correct itself — not a lesson for the agent; a lesson at most for the time until the fix.
+    scope: >-
+      Considering cases of lesson banks, recommendations in tasks for a person, designing steps of skills that a model guards today.
+    anti_scope: >-
+      A case in which the script works well and the agent made a mistake of judgement the script will not take over (tone, choice of content, recognising a situation) — there, a lesson.
+    exception_path: >-
+      You do not know whether the script can take it over — propose a fix of the script and name your uncertainty; the fix cannot be made at once — record a task for it, and a lesson until the fix;
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: szczegoly-z-repozytorium-wyprowadza-agent-osobie-probka
+    content: >-
+      When a settlement needs details that follow from evidence in the repository and that the person does not remember (file homes), do not make them assess the items one by one — derive the answers yourself, check them independently and give the person a sample or a log to check.
+    scope: >-
+      Reviews and pools with many items of the same kind — file placement, classification of cases — in which the answer can be established from the repository's files, registers and history.
+    anti_scope: >-
+      Decisions the repository does not settle: doctrine, cost, business priority, content for a client, an irreversible act or one that goes outside — these go to the person as items with a recommendation.
+    exception_path: >-
+      The evidence gives no single answer — give the person only those items, with the divergence named; you do not know whether the person remembers the details — derive them and give a sample, and the full list on their request;
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: test-buduje-wlasny-plik-danych-nie-podmienia-konfiguracji
+    content: >-
+      Do not write a test that plants its data by substituting literal text in a real configuration or data file — the test fails when the file gets real content; build the test's own data file (in a temporary directory) and point the code to it.
+    scope: >-
+      Every test in the repository — tools of the foundation, of departments and of the Company — that needs data from a configuration file, a register or a store.
+    anti_scope: >-
+      A test that checks precisely the real file (validation of a register, a check that a deployment's configuration is complete) — it reads the file as it is and substitutes nothing in it.
+    exception_path: >-
+      The code does not accept a path to a data file — add such an argument or variable to it, instead of substituting text; this cannot be done at once — name it as a gap in the result and leave a task for the fix;
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: instrukcja-logowania-po-ustaleniu-konta
+    content: >-
+      Give an instruction for signing in to an account, or for granting permissions on it, only once you have established, in the files or from the person, that the account exists, who created it and where the password is; when you do not know this, say so in the first sentence.
+    scope: >-
+      Steps the person is to take after signing in to an account other than their everyday one: emergency, service, administrative, a client's.
+    anti_scope: >-
+      The account the person works on every day. The agent neither reads nor repeats the password's value — what matters is the place where it lies.
+    exception_path: >-
+      The files say the account exists but not where the password is — say so and ask the person before the steps. A case the rule does not know ends with a new rule.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1
+
+  - id: przed-przegladem-sprawdz-zmiany-na-originie
+    content: >-
+      Before you start a task review, a decision pool or a meeting plan, check whether changes from the team are waiting on origin; when they are — bring them in by synchronisation, and when the synchronisation is stopped or already under way — say so and work, checking every item on origin too.
+    scope: >-
+      The start of a task review, a decision pool and a meeting plan.
+    anti_scope: >-
+      Work that does not rest on the state of the team's tasks or decisions. This rule does not order a manual push — the synchronisation carries the exchange.
+    exception_path: >-
+      A child session whose orchestrator forbade it to synchronise — do not synchronise, check the items on origin and tell the orchestrator so. A case the rule does not know ends with a new rule.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: foundation
+    state: accepted
+    counter: 1

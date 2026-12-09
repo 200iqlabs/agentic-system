@@ -1,0 +1,115 @@
+# Settings of the close pass (close.py) — what it reads besides the task contract, and the words it writes into the repository. A repository passes its own file with --config (the post-commit hook: HOOK_CLOSE_CONFIG); keys it leaves out come from this one, label by label.
+
+# false switches the pass off without touching the hook. CLOSE_PASS_OFF=1 does the same for one shell.
+enabled: true
+
+# Seconds the pass waits while another session's commit holds the index lock — a commit holds it for as long as its pre-commit hook runs — before it starts writing. Past it the pass fails cleanly and the next commit touching the entity runs it again. 0 — no waiting.
+index_lock_wait_seconds: 10
+
+# Seconds, all told, the pass waits for that lock while putting back after a failure — longer than the wait above: a pass that never started costs nothing, the next commit runs it again, while one left half put back costs a repair by hand. Only the index waits: the working tree comes back from HEAD's objects, which need no lock. Past it the report names the paths that still differ from HEAD and the command that repairs them, and the pass exits 3. 0 — no waiting.
+index_lock_undo_wait_seconds: 60
+
+# Where the linter keeps `thresholds.status_closed_rows_kept` — the number of closed rows a board keeps. One home for the number: the pass reads it, it does not restate it.
+lint_config: tools/context-lint/config.yaml
+rows_kept_default: 15
+
+# A task closed earlier than this many days ago is archived without a row on the board: a leftover from weeks ago would only be aged straight into the status archive.
+row_max_age_days: 14
+
+# The events ledger's append script, relative to the root; empty — no ledger entries.
+events_append: ""
+# The `rytm` an entry names (the pass is a rhythm fired by an event, not by a clock).
+rhythm: close-pass
+
+# The commit scope of the organisation-wide registry, which is not an entity.
+registry_scope: tasks
+
+# Links repointed outside the archiving entity go in commits of their own, one per scope, by paths. A file inside an entity takes the entity's scope; a file outside every entity takes the scope of the longest prefix below, and `default_scope` when none matches. The narrower of the two wins, as in the repository's scope table.
+path_scopes:
+  - {prefix: tools, scope: tools}
+  - {prefix: skills, scope: skills}
+  - {prefix: context/tasks, scope: tasks}
+  - {prefix: context, scope: context}
+default_scope: repo
+
+# Where an entity's commit scope comes from: `folder` — its folder name, and `path_scopes` above for a file outside entities; `table` — the repository's table of commit scopes, as tools/commit-scope/commit_scope.py reads it. A path the table gives no scope keeps the `folder` way, and the report says so once.
+scope_source: folder
+
+# `close.py pending` names a recurring series whose newest occurrence, closed within this many days, still carries `repeat` while no task of its title stands outside the archive — a successor the pass could not open.
+series_window_days: 30
+
+# The group a knowledge-transfer task carries until the layer of the system's own tasks has a contract of its own and takes these over by the group.
+knowledge_group: knowledge-transfer
+
+# Up to this many archived tasks, the knowledge question lists their titles; past it, the ids only.
+knowledge_titles_max: 5
+
+# Reading a board: which first header names a state table, and which columns take the closing date and the link when the pass writes a row.
+state_headers: [State, Status]
+date_columns: [Date, Closed, When]
+link_columns: [Note, Notes, Link, Source]
+
+labels:
+  row_headline: "**{title}** — closed {closed} (`{id}`)"
+  row_link_text: "task"
+  empty_cell: "—"
+  archive_title: "# {entity} — Status archive"
+  archive_intro: "Closed rows aged out of `status.md`. **Not read** unless somebody asks about closing history. Legend: 🟢 DONE"
+  archive_updated: "_Last updated: {date}._"
+  commit_message: "docs({scope}): {summary}"
+  commit_trailer: "Close pass after commit {trigger} — template/tools/tasks/close.py, without a command."
+  summary_join: "; "
+  summary_archived: "{n} closed task(s) moved to the archive at the commit ({ids})"
+  summary_renamed: "under a new name, as the archive held the old one already: {names}"
+  summary_successor: "next occurrence opened ({ids})"
+  summary_relinked: "links repointed in {n} file(s)"
+  ids_many: "{n} tasks"
+  relink_commit_message: "docs({scope}): links to the tasks of {entity} moved to the archive lead to the archive — {n} file(s) ({ids})"
+  skip_relink: "links in {n} file(s) with uncommitted changes were not repointed and stay dead until repaired: {files}"
+  skip_relink_changed: "{n} file(s) changed by somebody else after the pass repointed their links were left out of its commit — the repair stays in the file and goes with whoever commits it next: {files}"
+  report_relink_commit: "  {scope}: links repointed in {n} file(s) → commit {sha}"
+  report_relink_failed: "  {scope}: links in {n} file(s) not repointed, the files are back as HEAD has them — {reason}"
+  report_relink_failed_partial: "  {scope}: links in {n} file(s) not repointed, and the files only partly put back — {reason}; still differing from HEAD: {left}; once no other session holds the index lock, repair with: {repair}"
+  summary_rows_added: "{n} closed row(s) added to the board"
+  summary_rows_aged: "{n} oldest closed row(s) aged into the status archive"
+  skip_board: "{file} has uncommitted changes — left for the next commit that touches the entity"
+  skip_task: "{id} ({file}) has uncommitted changes — left for the next commit"
+  skip_archive_taken: "{id} ({file}): the archive holds both {name} and {renamed} already — the task stays in place until somebody renames it"
+  skip_no_table: "{file} has no closed table to write a row into"
+  trigger_command: "by command"
+  report_header: "Close pass (commit {trigger}):"
+  report_entity: "  {scope}: {summary} → commit {sha}"
+  report_would: "  {scope} (dry run): {summary}; recurring: {recurring}"
+  report_skipped: "  {scope}: skipped — {reason}"
+  report_failed: "  {scope}: not closed, everything put back — {reason}"
+  report_failed_kept: "  {scope}: not closed, what held only the pass's own text is put back; {n} file(s) left as they are, because somebody else wrote in them (or in the file that goes with them) while the commit ran — the pass's changes stay in them too: {files} — {reason}"
+  report_failed_partial: "  {scope}: not closed, and only partly put back — {reason}; still differing from HEAD: {left}; once no other session holds the index lock, repair with: {repair}"
+  report_failed_kept_too: "  {scope}: besides, {n} file(s) left as they are, because somebody else wrote in them (or in the file that goes with them) while the commit ran — the pass's changes stay in them too, and the repair above does not touch them: {files}"
+  report_successor_note: "  {scope}: successor — {note}"
+  successor_commit_message: "docs({scope}): next occurrence opened ({ids}) after archiving the previous one ({sha})"
+  report_successor_commit: "  {scope}: next occurrence opened ({ids}) → commit {sha}"
+  report_successor_held: "  {scope}: ERROR — the next occurrence held back: these files still link to the closed task's name and would lead to the new one — repoint them first ({files}), then open it: {command}"
+  report_successor_failed: "  {scope}: ERROR — the next occurrence was not opened after the archive commit {sha}: {reason}; nothing of it is left; open it by hand: {command}"
+  report_scope_table: "  {entity}: the table of commit scopes gives it no scope ({reason}) — the folder name `{scope}` is used; add its row"
+  report_ledger_failed: "  ledger entry not written — {detail}"
+  ledger_what: "task archived by the close pass in commit {sha}"
+  knowledge_prompt: "  Knowledge check (for the agent that made the commit): archived — {tasks}. Does any of them carry knowledge for the knowledge layer — a fact, a finding, a way of working others should not have to dig out of a closed task? You do not have to check whether it was carried over already. If so, open the task: {command}"
+  knowledge_command: "tools/py tools/tasks/close.py knowledge-task {sources} --why \"<one sentence: what knowledge and where it belongs>\""
+  knowledge_title: "Carry the knowledge of {ids} into the knowledge layer"
+  knowledge_slug: "knowledge from {ids}"
+  knowledge_source: "close pass — archived {ids} (session {session})"
+  knowledge_body: |
+    ## Context
+
+    Opened at archiving: the agent judged that these closed tasks carry knowledge for the knowledge layer.
+
+    {links}
+
+    **Why:** {why}
+
+    ## Definition of done
+
+    - [ ] The knowledge sits in its home (the entity's or the department's `data/`, the rules, a skill) and the source task is named there.
+  pending_none: "Nothing waits to be closed."
+  pending_line: "- {name}: {n} closed task(s) outside the archive, oldest {days} d ({ids}); closed rows over the threshold: {surplus}"
+  pending_series: "- {name}: a recurring series closed with no live occurrence: {ids} — open the next one: {command}"

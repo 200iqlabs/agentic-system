@@ -1,0 +1,9 @@
+# Konfiguracja startowa repozytorium klienta (tools/_client/), na liście `keep` aktualizacji z szablonu. Wartości wspólne dla każdej stacji repozytorium, czytane wspólnym czytnikiem konfiguracji wdrożenia (tools/deployment/). Zmienna podana w komentarzu przy kluczu nadpisuje wartość na jednej stacji albo w teście. Czyta je tools/hooks/commit_window.py, a woła go pomocnik tools/hooks/commit-window.sh wyłącznie wtedy, gdy okno opisu commita jest zajęte — commit, który nie czeka, nie startuje Pythona. Opis okna: nagłówek tools/hooks/commit-window.sh.
+
+# Okno opisu commita: blokada, którą bierze koniec haka przed commitem, a zwalnia hak sprawdzający opis.
+# Po tylu sekundach blokada, której właściciel nie zwolnił, jest porzucona i następny commit ją przejmuje — na macOS i Linuksie wcześniej, gdy proces gita właściciela już nie żyje. Zwykłe okno trwa ułamek sekundy, z Pythonem w haku sprawdzającym opis kilka sekund.
+stale_seconds: 30                    # COMMIT_WINDOW_STALE_SECONDS
+# Najdłużej tyle sekund commit czeka na okno, zanim pójdzie bez blokady, z ostrzeżeniem i wpisem w dzienniku problemów stacji. Musi być większe niż stale_seconds, żeby porzucona blokada zdążyła zostać przejęta.
+wait_seconds: 45                     # COMMIT_WINDOW_WAIT_SECONDS
+# Tyle sekund commit, który czekał, odczekuje jeszcze po wzięciu okna, zanim git zapisze jego opis — tyle ma git poprzedniego właściciela na odczytanie własnego opisu po końcu haka.
+grace_seconds: 0.3                   # COMMIT_WINDOW_GRACE_SECONDS

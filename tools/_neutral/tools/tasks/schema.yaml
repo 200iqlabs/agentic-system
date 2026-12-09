@@ -1,0 +1,209 @@
+# Task registry contract — the single source of truth for the shape of a task file.
+#
+# Read by BOTH the registry generator (which refuses to index a task that violates this) and context-lint (checks #10–#12, #14), and both judge a header through the same code, task_header.py beside this file. Neither keeps its own copy — not of the values, and not of the rules: two copies drifted once without a sound, the generator checking no date against the calendar and the linter only `due`.
+#
+# Prose description of the model: AGENTS.md -> "Task registry".
+# Run `/setup` after creating a project from this template to fill it in.
+
+required_fields: [id, title, owner, status, priority, created]
+optional_fields: [start, due, blocked_by, group, source, closed, repeat]
+
+# `repeat` — the cadence of a recurring task (`monthly`, `quarterly`, `yearly`). No
+# scheduler reads it: it carries the fact that a successor is owed once this task closes,
+# and the session-closing ritual creates that successor, without asking, when the task is
+# archived (`successor.py` beside this file). Neither the generator nor the linter
+# validates the value — this contract lists field names, not their vocabularies — so a
+# misspelt cadence is caught only there, at closing, as an ERROR.
+
+# Prefix of task identifiers. An id is `<id_prefix>-<number>`, allocated once and never
+# changed — not on a retitle, not on a `git mv`, not on archiving. The prefix is what
+# tells two repositories' tasks apart when one hands work to the other, so leaving the
+# template default in place defeats the point: the linter reports it as an ERROR once
+# the example entity below is gone. `/setup` sets it.
+id_prefix: REPO
+
+# The example entity shipped with the template, relative to the repo root. Its presence
+# means "nobody has run /setup yet", which is what gates the placeholder-prefix check:
+# a fresh clone is green, a repository in use must have a prefix of its own. `/setup`
+# deletes the entity, and with it this key.
+template_example_entity: departments/EXAMPLE_DEPARTMENT
+
+# Replace with one id per person who owns work. `shared` is the everyone-task: it
+# shows up in every person's report.
+owners: [alice, bob, shared]
+statuses: [todo, open, blocked, done]
+priorities: [urgent, high, normal, low]
+
+# How an owner id is displayed in generated output. Optional: an id with no entry
+# here is printed as written. Lives in the contract, not in the generator, so the
+# generator carries no names of the people using it.
+owner_labels:
+  alice: Alice
+  bob: Bob
+  shared: shared
+
+# Whose report `/today` builds when no owner is named.
+default_owner: alice
+
+# The everyone-task owner: tasks owned by it appear in every person's report, never only
+# in one. Must be one of `owners`. Named here rather than in the generator, which cannot
+# know what a given repository calls it.
+shared_owner: shared
+
+# Statuses that keep a task in the open lists (index, status.md AUTO section, report).
+live_statuses: [todo, open, blocked]
+
+# Header field that groups tasks across entities (epics, compliance packages).
+group_field: group
+
+# Fields that must not appear in a task header, with the reason shown to the user.
+forbidden_fields:
+  sprint: the window a task is current in lives in `start` and `due`
+  entity: the entity follows from the file path
+
+# Directory layout.
+registry_path: context/tasks
+entity_dir_name: tasks
+archive_dir: _archive
+
+# Where the entities live. Two layouts, readable at once; every tool asks the same
+# module for the answer (tools/tasks/layout.py), so none of them keeps its own copy.
+#
+# 1. Flat scope roots. Every directory directly under one of these is an entity. The
+#    simplest shape, and a fine one while there is one kind of work: `context/projects`
+#    here makes every folder in it a project.
+entity_roots: []
+#
+# 2. Departments. A department is a directory directly under one of `roots` that
+#    carries the marker file. The contract says only where to look and what the marker
+#    is called; the rest is disclosed one layer down:
+#      - the department is an entity itself;
+#      - its projects are always `<department>/<projects_dir>/<PROJECT>/` — the same in
+#        every department, so the marker never lists them (the folders are the list);
+#      - anything else it keeps as entities — customers, prospects — is declared in its
+#        marker, under `collections`, with the shape of one entity.
+#    A department holds no departments and a project holds no projects: department →
+#    project is the whole of the nesting. Example: departments/EXAMPLE_DEPARTMENT/.
+#
+# A repository moving from the first layout to the second lists the old root in both
+# places until the last folder has moved; a directory reached both ways is one entity.
+departments:
+  roots:
+    - departments
+  marker: box.yaml
+  projects_dir: projects
+#
+# 3. The company — optional, absent by default. One entity in one fixed place: the
+#    organisation as a whole, with its own status.md, catalog.md and tasks/ like any
+#    other entity, but found by this key rather than under a root. It is nobody's child,
+#    so it has no row in any `_index.md`; it holds no entities, so the path may not
+#    contain a declared root; and its tasks/ may not be the registry above. Tasks with no
+#    entity stay in `registry_path`. Uncomment to declare it:
+# company: company
+
+# Keys for a repository with tools of its own — all optional, all commented out here, so a
+# repository made from this contract behaves as before. One sentence each; the rules, the
+# defaults and the optional report labels (`status_rest_line`, `blocked_task_line`,
+# `external_*`) are in tools/tasks/SPEC.md, "Klucze kontraktu dla instancji z własnymi
+# narzędziami".
+#
+# Which sources a new task number is checked against beyond the working tree, HEAD and origin.
+# id_allocation: {branches: true, worktrees: false}
+# Merges and commits whose first line carries one of these scopes are no move of an entity.
+# activity: {skip_merges: true, housekeeping_scopes: [chore]}
+# The cadences `repeat` may hold.
+# repeats: [monthly, quarterly, yearly, biennial, triennial]
+# The values `stage` may hold on a task that is not done.
+# stages: [review, ready]
+# A header field judged by a function in a module of this repository.
+# field_validators: {remind: {module: tools/acme/remind.py, function: remind_errors}}
+# The live states that get a full row in a board's AUTO section.
+# board_row_statuses: [open, blocked]
+# Whether a task due ahead with no start waits for its day (`waits`) or is due today (`current`).
+# due_without_start: waits
+# The cells of a board row, numbered from zero: state, topic and the party waited on — for a 🔴 row,
+# and for a closed 🟢 row the close pass, `close.py pending` and the linter read and write.
+# status_columns: {state: 0, topic: 1, waiting_on: 2}
+# How many characters of a 🔴 cell the report keeps (0: all); only with `status_columns`.
+# status_cell_max_chars: 80
+# How a recurring task's successor is named (`cycle`: with the cycle's suffix; `plain`: the
+# predecessor's own name) and which further fields it starts empty.
+# successor: {name: plain, reset: [stage]}
+# This repository's own tools the foundation's skills call by role: the calendar step and the
+# close ritual's session material. Their interface: tools/tasks/SPEC.md, "Instance tools".
+# instance_tools: {reminders: tools/acme/remind.py, session_material: tools/acme/session.py}
+
+# Text the generator writes INTO your files — section headings, table headers, empty
+# states. It lives here rather than in the generator so that changing the language of
+# your boards never means editing Python, and so one generator can serve repositories
+# that write in different languages. Console output is not here: it leaves no trace in
+# the repo, so it is English in the code.
+labels:
+  index_heading: "Live tasks"
+  index_table_header: "| ID | Entity | Task | Owner | State | Priority | Start | Due |"
+  index_table_divider: "|---|---|---|---|:---:|---|---|---|"
+  index_empty: "No live tasks."
+  groups_heading: "Groups"
+  group_line_due: "due"
+  archive_heading: "Closed, awaiting archiving"
+  archive_line_closed: "closed"
+  status_heading: "## Tasks"
+  status_table_header: "| ID | State | Task | Owner | Start | Due |"
+  status_table_divider: "|---|:---:|---|---|---|---|"
+  status_empty: "No open tasks."
+  # The line under an entity board's table. Only tasks in progress (`open`) and blocked
+  # (`blocked`) get a full row: the board is read in full on every entry into the entity,
+  # so a row for every task anybody wrote down raised the cost of every read. `todo` tasks
+  # are only counted. No address of the task view here: it is a loopback address, dead on
+  # every other machine. Placeholder: {count}
+  status_rest_line: "> ⚪ (`todo`) tasks with no row on this board: {count}. Every task of the entity is in the task view (`tools/py tools/tasks/serve.py`); what is current or overdue, in the `/today` report."
+  # The lookup table a session working in another repository reads to turn an id it was
+  # handed into a file it can open. Paths are relative to the repo root, POSIX separators,
+  # because the reader is not necessarily on this machine's OS.
+  id_map_heading: "ID → path"
+  id_map_table_header: "| ID | Path |"
+  id_map_table_divider: "|---|---|"
+  id_map_empty: "No live tasks to resolve."
+  # Footer of the generated index. Placeholders: {live} {done} {date}
+  index_footer: "> {live} live, {done} to archive · generated {date}"
+
+# Text of the `/today` report. A separate block because the report is ephemeral —
+# never committed, never sent to anyone — but a human reads it every day, so its
+# language matters just as much as the boards'.
+report_labels:
+  title: "Task report — {who}"
+  subtitle: "> **{date}** · generated on demand"
+  everyone: "everyone"
+  overdue_heading: "Overdue"
+  overdue_empty: "Nothing past due."
+  today_heading: "Due today"
+  today_empty: "Nothing due today."
+  inplay_heading: "In play, no due date"
+  inplay_empty: "Nothing is in play."
+  blocked_heading: "Blocked on an outside party"
+  blocked_empty: "Nothing is waiting on an outside party."
+  blocked_waiting_on: "waiting on"
+  blocked_unnamed: "party not named"
+  # A task carrying `status: blocked`. The section reads two sources — hand-written 🔴
+  # rows and task files — because a task waiting on somebody appears in the report
+  # nowhere else: it is excluded from the two current sections by design.
+  blocked_task_line: "- **{entity}** · `{id}` {title} — {waiting_on}: {who}"
+  # Tasks a session in another repository has written to. They land in the working
+  # directory uncommitted, so without this section they would be invisible until
+  # somebody happened to run `git status`.
+  external_heading: "Touched from outside"
+  external_empty: "Nothing changed from outside."
+  external_line: "- `{id}` **{title}** — {status}"
+  silence_heading: "Quiet (>{days} days)"
+  silence_empty: "Every entity moved within the threshold."
+  silence_line: "- **{name}** — last commit {age} days ago"
+  task_due: "due {due}"
+  task_no_due: "no due date"
+  task_start: "start {start}"
+  # The state of the system, when the report is given a script that reports it.
+  # The lines under the heading are that script's own and are copied as given; these two
+  # labels are asked for only when the option is used.
+  heartbeat_heading: "State of the system"
+  heartbeat_absent: "No heartbeat snapshot — {reason}."
+  footer: "> Generated {stamp} from the working directory."
+  written_to: "[+] also written to {path}"

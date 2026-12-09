@@ -1,0 +1,22 @@
+# Konfiguracja grafu odnośników tego repozytorium — konfiguracja startowa z tools/_client/, na liście `keep` aktualizacji z szablonu, więc aktualizacja jej nie nadpisuje. Ten plik jest zarazem domyślną konfiguracją narzędzia (DEFAULT_CONFIG w graph.py); podaje się go też jawnie:
+#   tools/py tools/context-graph/graph.py stats --line --config tools/context-graph/config.yaml
+#
+# Polecenia i reguła zwolnienia sieroty: tools/context-graph/README.md.
+
+# Węzły — pliki, o których graf odpowiada i które mogą zostać zgłoszone jako sieroty. `company` to folder Firmy — jedna encja w stałym miejscu z kontraktu zadań (klucz `company`). Moduł układu encji dokłada go i tak, razem z `departments/`, ale wpis zostaje jawny: tu wymienia się drzewa bazy wiedzy.
+scan_roots:
+  - company
+
+# Źródeł odnośników nie wymienia się tutaj i jest to świadome. Skill albo reguła wskazująca plik czyni go osiągalnym, więc źródłem jest **to, na co patrzy relink** — pliki `.md` poza materiałem odłożonym — czytane ze wszystkiego, co widzi git: z indeksu i z katalogu roboczego naraz. `git add` nie może więc zmienić tego, co jest osiągalne. Węższy zbiór, sam indeks, zostaje do jednego zadania: które martwe odnośniki się raportuje — ta liczba stoi obok liczby lintera, a linter czyta indeks. Lista korzeni źródeł byłaby zgadywaniem: każda luka w niej to miejsce, w którym martwy odnośnik widzi linter, a graf nie.
+
+# Graf, pamięć podręczna sum i raport — w korzeniu, ignorowane przez gita (`/.graph/` w .gitignore): graf da się w całości odtworzyć z katalogu roboczego, a zacommitowany plik stanu byłby fabryką konfliktów w repozytorium, w którym pracuje kilka sesji naraz. Poza folderem narzędzia, bo kontrola kodu wąskich narzędzi odrzuca plik ignorowany przez git obok pliku z listy (graph.py jest na liście audytu zgodności).
+state_dir: .graph
+
+# Granice zakresów (scan_roots) i reguła zwolnienia sieroty (self_index_marker, catalog_exclude_dirs) są czytane z konfiguracji lintera. To te same dwie reguły, a sprawdzenie #20 lintera zgłasza dokładnie to, co `orphans` — druga kopia tutaj rozjechałaby się przy pierwszym dopisanym katalogu.
+lint_config: tools/context-lint/config.yaml
+
+thresholds:
+  # Jak długo może trwać pierwsza budowa, zanim `stats --line` przestanie czekać i zgłosi graf jako nieobecny. Linia statusu nie może być powodem, dla którego prompt wisi. Limit czasu hooka startu sesji w .claude/settings.json musi być WYŻSZY od tej liczby, inaczej hook zostanie zabity, zanim polecenie wypisze którąkolwiek odpowiedź.
+  build_seconds: 30
+  # Ile może mieć lat opublikowany graf, zanim `stats --line` zleci przebudowę w tle. Linia nie buduje we własnym procesie: rysuje się co turę, a odświeżenie przechodzi po wszystkich plikach niezależnie od tego, czy cokolwiek się zmieniło. W oknie odpowiadają liczby opublikowane; poza nim wychodzą natychmiast z etykietą `rebuilding`, a budowa pracuje dla następnego pytania. Pięć minut, bo koszt liczy się na stację, a nie na checkout: kilka kopii roboczych pracujących naraz to kilka pełnych obejść bazy w każdym oknie. Pytanie o stan bazy rozstrzyga `stats` bez `--line`.
+  line_max_age_seconds: 300

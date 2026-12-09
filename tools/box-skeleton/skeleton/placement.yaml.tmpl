@@ -1,0 +1,10 @@
+# Rozpiska rozmieszczenia działu {{NAME}} — gdzie co kłaść w dziale. Najwęższy poziom rozpiski: ogólne wiersze leżą w rozpisce fundamentu (`placement.yaml` w korzeniu), rodzaje całej firmy i lista jej funkcji — w rozpisce Firmy; tu stoją tylko rodzaje materiału tego działu i jego zawężenia tamtych wierszy.
+#
+# Format i kontrakt: tools/placement/README.md. Ścieżki `home` i `match` liczą się od folderu działu; plik mówi tylko o swoim folderze. Każdy wiersz spisuje regułę, która obowiązuje gdzie indziej (`source`); sprzeczność rozstrzyga `source`. Pusta lista rodzajów to poprawny plik — wiersz przychodzi z pierwszym materiałem, którego żaden poziom wyżej nie przewiduje.
+
+schema: placement/1
+last_updated: {{DATE}}
+
+kinds: []
+
+unresolved: []

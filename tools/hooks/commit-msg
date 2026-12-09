@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# What the message file holds as this hook starts — taken first, before anything else runs.
+# Its use is below, at "The commit-message window".
+msg_file="$1"
+msg_at_start="$(cat "$msg_file" 2>/dev/null; printf x)"
+
+# Commit-msg hook of this repository. Two checks, in this order.
+#
+# 1. The commit-message window (tools/hooks/commit-window.sh): git records the message it reads
+#    back from the shared .git/COMMIT_EDITMSG after this hook, so a message changed while the
+#    hook ran was written by another commit in this working copy — the commit is refused rather
+#    than recorded under that commit's message (incidents of 2026-09-29 and 2026-10-02). On
+#    every way out the hook then releases the window that the end of tools/hooks/pre-commit
+#    took. This hook never edits the message itself; a check that does must take a new
+#    snapshot after its edit.
+#
+# 2. The title of the commit — its first line — stays within the length standard:
+#    the detail goes to the body. What a long title costs is the `variant` of
+#    tools/context-lint/text_length.yaml: under `report` nothing is said and the commit passes,
+#    under `a` and `b` it is refused. The line is measured here in bytes, which is never fewer
+#    than its characters, and Python is started only for a line longer than `commit_title_guard`
+#    of the same file — there are hundreds of commits a day and almost every title is short.
+#
+# Installation: `git config core.hooksPath .githooks` (README.md) — the wrapper
+# .githooks/commit-msg arrives with a pull; or `bash tools/hooks/install.sh`, which links
+# this file into .git/hooks — in a repository made from the foundation it writes a starter
+# there that runs this file instead (tools/hooks/foundation/install.sh).
+
+set -uo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+GIT_DIR="$(git rev-parse --git-dir)"
+
+# A file of the foundation's tools wherever it lies in this checkout: in the root's tools/ (a repository
+# made from the template) or in tools/ (one that consumes it from a folder). The hook assumes neither layout.
+foundation_file() {
+  local home
+  for home in tools; do
+    if [[ -f "$REPO_ROOT/$home/$1" ]]; then printf '%s\n' "$REPO_ROOT/$home/$1"; return 0; fi
+  done
+  return 1
+}
+
+# The commit-message window — runs on every exit below, the early ones included.
+if window_sh="$(foundation_file hooks/commit-window.sh)"; then
+  source "$window_sh"
+  close_window() {
+    local code=$?
+    if [[ $code -eq 0 ]] && ! commit_window_intact "$msg_file" "$msg_at_start"; then
+      echo "✖ commit-msg: opis tego commita zmienił się w trakcie haka — w tej kopii roboczej inny commit zapisał w tym czasie swój opis do wspólnego pliku .git/COMMIT_EDITMSG. Commit przerwany i nic nie zostało zapisane, żeby nie wyszedł pod cudzym opisem. Powtórz to samo polecenie commita (tools/hooks/commit-window.sh)." >&2
+      commit_window_note swap-refused "$(head -1 "$msg_file" 2>/dev/null | cut -c1-120)"
+      code=1
+    fi
+    commit_window_leave
+    exit "$code"
+  }
+  trap close_window EXIT
+fi
+
+if [[ -f "$GIT_DIR/MERGE_HEAD" || -f "$GIT_DIR/CHERRY_PICK_HEAD" \
+      || -d "$GIT_DIR/rebase-merge" || -d "$GIT_DIR/rebase-apply" ]]; then
+  exit 0
+fi
+
+if title_py="$(foundation_file context-lint/text_length.py)"; then
+  settings_yaml="$(dirname "$title_py")/text_length.yaml"
+  guard="$(sed -n 's/^commit_title_guard:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$settings_yaml" 2>/dev/null | head -1)"
+  title_bytes="$(sed -e '/^#/d' -e '/^[[:space:]]*$/d' -e q "$1" 2>/dev/null | wc -c)"
+  if [[ "${title_bytes// /}" -gt "$(( ${guard:-60} + 1 ))" ]]; then
+    "$REPO_ROOT/tools/py" "$title_py" commit-title "$1"
+    title_code=$?
+    if [[ $title_code -eq 3 ]]; then
+      exit 1
+    fi
+    if [[ $title_code -ne 0 ]]; then
+      echo "⚠ commit-msg: sprawdzenie długości tytułu zakończyło się kodem $title_code — commit przechodzi" >&2
+    fi
+  fi
+fi
+
+exit 0

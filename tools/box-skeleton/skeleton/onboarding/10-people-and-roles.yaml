@@ -1,0 +1,21 @@
+# Blok onboardingu pudełka „osoby i role” — kto pracuje w dziale i która rola odpowiada za jego reguły.
+# Czyta go tools/onboarding/onboarding.py (warstwa działu; kształt wpisu i rodzaje sond: tools/onboarding/README.md). Pytania do osoby i zasady plików bloków: extensions/sa-onboarding.md działu, sekcja „Pliki bloków”.
+# `blocks` dopisuje skill działu, który potrzebuje danych bloku, w zmianie, w której powstaje; do tego czasu sprawdzenia bloku są w tle raportu i niczego nie wstrzymują.
+schema: onboarding-checks/1
+description: "Onboarding pudełka {{NAME}}, blok osoby i role — osoby działu w rejestrze osób i rola obejmująca reguły działu."
+checks:
+  - id: "{{PREFIX}}-osoby-w-dziale"
+    scope: organization
+    step: "box:{{NAME}}"
+    what: "Rejestr osób wymienia dział {{NAME}} w polu `departments` co najmniej jednej osoby."
+    effect: "Dział nie ma ludzi: pudełko nie trafia do niczyjego onboardingu."
+    fix: "Każda osoba działu dopisuje go do swoich działów we własnym onboardingu, nigdy ze słów kolegi: plan `tools/py tools/people/register.py set <id> --departments <wszystkie jej działy>`, na jej tak to samo z `--write`, potem `tools/py tools/people/check.py`."
+    probe: {kind: yaml_value, path: "{people_registry}", key: "people[].departments", contains: "{{NAME}}"}
+
+  - id: "{{PREFIX}}-rola-obejmujaca"
+    scope: organization
+    step: "box:{{NAME}}"
+    what: "Magazyn reguł działu (`rules.yaml`) wskazuje w `covering_role` rolę z rejestru osób, która odpowiada za reguły działu."
+    effect: "Zmiany reguły działu nie ma kto zatwierdzić: widok reguł nie nazywa osoby, a walidator magazynów ostrzega przy każdym przebiegu."
+    fix: "Zapytaj osobę, która rola z rejestru osób (pole `role`) odpowiada za dział, wpisz ją w `covering_role` w `rules.yaml` działu i uruchom `tools/py tools/rules/validate.py` — rola, której nikt nie ma, to błąd."
+    probe: {kind: yaml_value, path: "{department}/rules.yaml", key: covering_role, nonempty: true}

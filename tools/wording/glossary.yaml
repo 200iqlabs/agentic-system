@@ -1,0 +1,142 @@
+# Słowniczek wymiany zmian z zespołem — jedyny dom słów, którymi agent i skrypt mówią człowiekowi o tym, co pod spodem robi git. Rdzeń reguł (`FOUNDATION.md` → *The Exchange of Changes*) niesie skrót: model mentalny i słowa-kotwice rekordów `uncommitted`, `push`, `up-to-date`, `pull` i `dispute-block`; ten plik ma całość. Agent sięga tu po słowo, którego skrót nie daje; całość czytają role, które piszą tekst dla osoby, a z etapem mechaniki także skrypty, które składają zdania dla człowieka. Zmiana kotwicy zmienia oba pliki jednym commitem. Opis, kto czyta i jak dopisać słowo: README.md obok.
+# Jeden rekord na pojęcie gita: `term` — słowa, które w tekście dla człowieka o tym pojęciu nie padają: słowa gita i ich odmiany oraz słowa-pułapki, które brzmią zwyczajnie, a mówią nieprawdę (np. „niezapisane”); `plain` — słowa dla człowieka albo `never`, gdy pojęcie w ogóle się nie pokazuje; `fallback` — słowo w ostateczności przy `never`; `technical` — co dostaje osoba, która prosi o szczegóły; `example` i `note` — gdy pomagają. Źródło tabeli: analiza języka z 6.11.
+schema: wording-glossary/1
+language: pl
+
+terms:
+  - id: exchange
+    term: [synchronizacja, sync, synchronizacja z originem]
+    plain: ["wymiana zmian z zespołem"]
+    note: "rzeczownik na całość tylko tam, gdzie nieunikniony (pomoc, wdrożenie); zwykle mówi się skutek — „Twoje zmiany są u zespołu”, „przyszły zmiany od zespołu”. „Aktualizacja” zostaje dla nowej wersji systemu, a „synchronizacja” jest zajęta przez synchronizację prospektów działu sprzedaży"
+    technical: "synchronizacja, przebieg synchronizacji"
+  - id: up-to-date
+    term: [gałąź zgodna z originem, nic do zrobienia]
+    plain: ["na bieżąco"]
+    example: "Jesteś na bieżąco — zespół widzi Twoje zmiany, Ty widzisz jego."
+    note: "tylko gdy nic nie jest jeszcze tylko u osoby (rekord `uncommitted`) i nic od zespołu na nią nie czeka; gałąź zgodna z originem przy plikach zmienionych na jej komputerze to „nie wszystko jest u zespołu”, nie „na bieżąco” — sprawdź jedno i drugie, zanim napiszesz pierwsze zdanie"
+    technical: "gałąź zgodna z origin/main i brak niezacommitowanych zmian poza wpisami automatów"
+  - id: repository
+    term: [repozytorium, repo]
+    plain: ["system", "wspólne pliki firmy"]
+    note: "częściej nic — „u Ciebie”, „u zespołu”"
+    technical: repozytorium
+  - id: commit
+    term: [commit, zacommitować, zacommitowałem, commitować]
+    plain: never
+    fallback: "zmiana gotowa do wysłania zespołowi"
+    example: "Wpisałem w karcie klienta Nowak nowy termin spotkania."
+    note: "osobę obchodzi sama zmiana i to, czy jest już u zespołu (rekordy `uncommitted`, `push`, `up-to-date`), nie zapis w historii. Słowo „zapis” dla commita podsuwało zaprzeczenie „niezapisane” o zmianie, której jeszcze nie ma u zespołu, a ten plik na dysku jest zapisany. Temat commita nazywa efekt, więc jest gotowym opisem zmiany dla człowieka — jako to, co się zmieniło, bez słowa o commicie"
+    technical: "commit, temat commita"
+  - id: commit-id
+    term: [numer commita, SHA, hash commita]
+    plain: never
+    technical: "skrócony numer commita w szczegółach"
+  - id: uncommitted
+    term: [niezacommitowane zmiany, niezacommitowany plik, niewypchnięte commity, niezapisane, nie zapisano]
+    plain: ["zmiany, które są jeszcze tylko u Ciebie", "jeszcze nieoddane zespołowi"]
+    example: "Nie wszystko jest u zespołu: 3 pliki są jeszcze tylko u Ciebie — karta klienta Nowak, oferta i plan tygodnia. Ta rozmowa ich nie zmieniała."
+    note: "jeszcze tylko u osoby jest wszystko, czego zespół nie ma: plik zmieniony na jej komputerze, którakolwiek rozmowa go zmieniła, i zmiana gotowa, a jeszcze niewysłana. Wpisy, które dopisują automaty (dziennik zdarzeń, rejestr sesji), wystarczy policzyć jednym zdaniem — automaty wysyłają je same. Plik na dysku jest zapisany, więc „niezapisane” byłoby nieprawdą. Kto zmienił plik, mówi się tylko wtedy, gdy to sprawdzone: „ta rozmowa go nie zmieniała”, nie „zmieniły go inne rozmowy”"
+    technical: "niezacommitowane zmiany, commity przed originem"
+  - id: index
+    term: [zastagowane, staging, indeks gita, index.lock]
+    plain: never
+    technical: "indeks, index.lock"
+  - id: push
+    term: [push, wypchnąć, wypchnięte, pushować]
+    plain: ["Twoje zmiany poszły do zespołu", "oddane zespołowi"]
+    note: "„Twoje zmiany są u zespołu” o wszystkich zmianach osoby tylko wtedy, gdy nic nie zostało jeszcze tylko u niej (rekord `uncommitted`); inaczej odpowiedź zaczyna się od „nie wszystko”"
+    technical: push
+  - id: pull
+    term: [pull, fetch, zaciągnąć]
+    plain: ["przyszły zmiany od zespołu", "pobrałem, co zrobił zespół"]
+    note: "„pobranie” jest w porządku — jak pobieranie pliku"
+    technical: "fetch, pull"
+  - id: merge
+    term: [merge, scalenie, scalić, commit scalający]
+    plain: ["połączyłem Twoje zmiany ze zmianami zespołu"]
+    note: "zwykle niewidoczne; gdy trzeba — z imieniem: „połączyłem zmiany Twoje i Marty”"
+    technical: "merge, commit scalający"
+  - id: conflict
+    term: [konflikt, konflikt scalenia]
+    plain: ["dwie wersje tej samej rzeczy — do uzgodnienia"]
+    note: "„konflikt” brzmi jak kłótnia ludzi"
+    technical: "konflikt, pliki konfliktu"
+  - id: dispute-block
+    term: [blok do-uzgodnienia]
+    plain: ["dwie wersje czekają na uzgodnienie"]
+    example: "W ofercie dla Kowalskiego dwie wersje terminu czekają na uzgodnienie: Twoja z dziś i Marty z wczoraj. Która obowiązuje?"
+    note: "co znaczy blok i jak go traktować: rdzeń reguł, sekcja The Exchange of Changes"
+    technical: "blok <!-- do-uzgodnienia --> z przebiegu synchronizacji"
+  - id: branch
+    term: [gałąź, branch, upstream]
+    plain: never
+    fallback: "Twoja kopia robocza"
+    technical: "gałąź, upstream"
+  - id: worktree
+    term: [worktree, drzewo robocze]
+    plain: never
+    fallback: "osobny folder roboczy"
+    technical: worktree
+  - id: origin
+    term: [origin, GitHub, remote]
+    plain: ["zespół", "wspólne miejsce"]
+    note: "„GitHub” tylko przy logowaniu na wdrożeniu (konto, hasło), potem nigdy"
+    technical: "origin, GitHub"
+  - id: hook
+    term: [hak, hook, hak po commicie, hak startu]
+    plain: never
+    fallback: "automat, w tle"
+    technical: "hak po commicie, hak startu"
+  - id: lock
+    term: [blokada przebiegu, blokada indeksu, lock]
+    plain: never
+    fallback: "trwa inna operacja — spróbuję za chwilę"
+    technical: "lock, sync-mechanical.lock"
+  - id: rebase
+    term: [rebase]
+    plain: never
+    technical: rebase
+  - id: restore-point
+    term: [tag, tag odwrotu, punkt odwrotu]
+    plain: ["da się cofnąć", "punkt powrotu"]
+    technical: "tag odwrotu"
+  - id: revert
+    term: [revert]
+    plain: ["cofnąłem zmianę"]
+    technical: revert
+  - id: linter
+    term: [linter, ERROR lintera, lint]
+    plain: ["kontrola plików", "sprawdzenie porządku plików znalazło błąd w pliku"]
+    technical: "linter, numer sprawdzenia"
+  - id: git-internals
+    term: [HEAD, ref, reflog]
+    plain: never
+    technical: "HEAD, ref, reflog"
+  - id: clone
+    term: [klon, klonowanie, klon częściowy]
+    plain: ["kopia systemu na Twoim komputerze"]
+    note: "tylko przy wdrożeniu"
+    technical: "klon, klon częściowy"
+  - id: station
+    term: [katalog roboczy, checkout, stacja]
+    plain: ["Twój komputer", "u Ciebie"]
+    technical: "stacja, checkout"
+  - id: run
+    term: [przebieg synchronizacji, handoff.md, zatrzymany przebieg]
+    plain: ["wymiana zmian w tle"]
+    note: "o handoff.md nigdy — „zapisałem obie wersje obok siebie”"
+    technical: "przebieg, ścieżka handoff.md"
+  - id: id-collision
+    term: [kolizja numerów, renumeracja, przenumerowanie]
+    plain: never
+    note: "to czynność agenta, nie problem człowieka; gdy numer wyszedł na zewnątrz: „zadanie X ma teraz inny numer, bo dwie osoby nadały ten sam — wysłałeś komuś stary?”"
+    technical: "kolizja, stary → nowy numer"
+  - id: commit-scope
+    term: [scope commita, zakres commita]
+    plain: never
+    technical: scope
+  - id: force
+    term: ["--force", "reset --hard"]
+    plain: never
+    note: "to pytanie wyłącznie do technika"
+    technical: "--force, reset --hard"

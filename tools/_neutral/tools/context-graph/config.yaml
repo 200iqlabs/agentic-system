@@ -1,0 +1,68 @@
+# context-graph configuration — neutral default shipped with the template.
+#
+# The script lives next to this file and is invoked with the consuming repository's own
+# config, the way context-lint is:
+#   tools/py tools/context-graph/graph.py stats --config tools/context-graph/config.yaml
+# This copy is what the tool falls back to when no config is passed, so it has to work in
+# a repository that has only the template's skeleton — and it names no real project.
+
+# Where Markdown files are looked for. Everything below these roots that ends in .md and
+# is not ignored becomes a node — read from the working tree, not from what git has in its
+# index: staging a file must not change the answer, so a file created and not yet added is
+# a node like any other (it can be reported as an orphan, though never as a dead link,
+# which is counted against exactly what the repair tool sees).
+scan_roots:
+  - context
+
+# There is no list of link sources here on purpose: a file's links make a node reachable
+# whether or not the file is knowledge itself, so the source set is where relink looks —
+# .md outside sealed material — read from everything git can see, its index and the
+# working tree together. `git add` therefore cannot change what is reachable. The narrower,
+# index-only set is kept for one job only: which dead links are worth reporting, because
+# that count is printed beside the linter's, and the linter reads the index. A configured
+# list of roots is a guess at where links live, and any gap in it is a place a dead link
+# hides from the graph while the linter reports it.
+
+# Graph, hash cache and report. Expected to be ignored by git: the graph is fully
+# reproducible from the working tree, so history carries the cause and not the effect —
+# and a committed state file would be a conflict factory in a repository worked on from
+# several sessions at once.
+state_dir: context/.graph
+
+# The orphan exemption rule and the scope boundaries are already declared by the linter
+# in a repository that runs one. Reading them from there keeps one source of truth
+# instead of a second copy that drifts — the same borrowing the linter does for the
+# task-registry contract. Unreadable or absent, the inline values below apply.
+lint_config: tools/context-lint/config.yaml
+
+# Inline fallbacks, used only when lint_config cannot be read.
+#
+# self_index_marker — a subtree holding this file indexes itself, so a file inside it is
+# reachable without an inbound link from outside. The ancestor walk stops at the entity
+# root: a scope-level index lists entities, not their internals.
+self_index_marker: _index.md
+# Directories referenced as a folder rather than file by file.
+exclude_dirs:
+  - output
+  - archive
+  - inbox
+  - tasks
+  - decisions
+# Scope roots whose immediate subdirectories are entity roots — the fallback used only
+# when `lint_config` cannot be read. With it, the scopes come from the linter's config
+# plus the department layout the task contract declares (tools/tasks/layout.py).
+entity_scopes:
+  - departments
+
+thresholds:
+  # How long a first build may take before `stats --line` stops waiting and reports the
+  # graph as absent instead. A status line must never be the reason a prompt hangs. Any
+  # session hook wired to this command needs a timeout ABOVE this number, or it is killed
+  # before the command can print either answer.
+  build_seconds: 30
+  # How old the published graph may be before `stats --line` starts a rebuild behind it.
+  # The line never builds in its own process — it is drawn every turn, and a refresh walks
+  # every file whether or not anything changed. Inside this window the published counts
+  # are the answer; outside it they still go out at once, labelled `rebuilding`, and the
+  # build runs for whoever asks next. Every other command refreshes before it answers.
+  line_max_age_seconds: 60

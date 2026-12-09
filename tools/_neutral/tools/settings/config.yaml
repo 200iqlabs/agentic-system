@@ -1,0 +1,18 @@
+# Which files make up the generated block of the harness settings file, and where that file is.
+# Read by tools/settings/settings.py. This file is yours once it is in your repository —
+# `/update-tools` never overwrites it (it is on the `keep` list).
+
+# The settings file the block is written into.
+settings: .claude/settings.json
+
+# The sources of the block, in order — each a JSON file holding `hooks` and, at most one of
+# them, `statusLine`. The foundation's comes first; a source of your own — hooks a department
+# or the company ships to every station — goes below it. A hook that is only yours needs no
+# source: type it into the settings file, after the generated groups of its event.
+# Remove the foundation's line to run without its hooks; an empty list takes the block out.
+sources:
+  - tools/settings/foundation.json
+
+# Keys that stay yours even when a source sets them. Today one key can be listed here:
+# `statusLine` — for a status line of your own instead of the foundation's.
+own_keys: []

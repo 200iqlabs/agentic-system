@@ -1,0 +1,163 @@
+#!/bin/sh
+# tools/py — the one way to start Python in this repository.
+#
+# No single interpreter name works on every supported station: Windows may have
+# no `python3`, or only the Microsoft Store stub that prints an install hint and
+# exits; macOS may have the system `python3` at 3.9, too old for these scripts.
+# So hooks, rules and scheduled jobs never call `python` or `python3` by name —
+# they call this file, and it picks the first of `python3`, `python`, `py -3`
+# that actually runs and is new enough.
+#
+#   tools/py tools/tasks/regen.py --next-id
+#   tools/py -m unittest tools/rules/test_collect.py
+#
+# Arguments and stdin go to the interpreter unchanged, and so does its exit
+# code. When no candidate qualifies: a message on stderr and exit 127.
+#
+# The third-party packages the scripts import come with them, as pure-Python copies
+# in `_vendor/` next to this file; every package directory there is checked, so the
+# directory is the list and there is no second one here. When the chosen interpreter
+# lacks any of them, `_vendor/` is put in front of PYTHONPATH (anything already there
+# stays, behind it) — so the bundled copies then shadow the ones it does have, the
+# same libraries at possibly another version. When it has them all, PYTHONPATH is
+# left exactly as the caller set it.
+# Nobody has to run `pip`, which Homebrew's Python refuses anyway (PEP 668). What is
+# bundled and how to bump it: `_vendor/README.md`.
+#
+# Asking costs one start of the interpreter per call — about a fifth of a second on
+# Windows — and a git hook calls this file twenty times and more in one commit. So a
+# caller that starts many scripts in a row asks once and hands the answer down:
+#
+#   tools/py --resolve      prints the answer and starts nothing: the interpreter to start
+#                           (`python3`, `python` or `py -3`) on the first line, the
+#                           PYTHONPATH to start it with on the second (empty: leave it as is);
+#                           exit 127 as below when no candidate qualifies
+#
+# and exports four variables, which this file then takes in place of asking again:
+# TOOLS_PY_CMD and TOOLS_PY_PATH — the two lines; TOOLS_PY_FOR — this file exactly as the
+# caller names it when it starts it (the answer holds for this file's `_vendor/`, and a
+# file named otherwise asks for itself); TOOLS_PY_BASE — the PYTHONPATH the answer was
+# computed against (a PYTHONPATH changed since makes it ask again). The callers in this
+# repository are the two commit hooks (`have_python` in tools/hooks/foundation/pre-commit,
+# `pc_python` in tools/hooks/foundation/post-commit).
+# An answer naming anything but the three candidates is ignored. What is not checked
+# again is that the interpreter is still installed: one removed in the middle of a hook
+# fails the start, and the hook treats that like any failing script.
+#
+# Callers that each start one script, many at once, have nobody to hand an answer down:
+# the session start hooks are a dozen processes of their own. For them the answer is
+# remembered in a file. With TOOLS_PY_REMEMBER set (to anything; the start hooks in
+# tools/settings/ set it), a call that asked writes the answer to `.py-answer` beside
+# this file, and the next call with the variable set takes it from there without
+# starting the interpreter — when it was written for this file, this PYTHONPATH and this
+# PATH, the interpreter it names is still there, and neither the interpreter, this file
+# nor `_vendor/` changed after it was written. Checking that starts no process: string
+# comparisons and file dates only, and the interpreter is then started by its full path,
+# with no search of PATH either. A call without the variable neither reads
+# nor writes the file. What the check cannot see is a package installed into or removed
+# from the interpreter itself; `rm tools/.py-answer` makes the next call ask again.
+
+MIN="3.10"
+MEMO_TAG="tools/py answer 1"
+
+# Windows reads and prints in the locale code page unless told otherwise, so a script
+# that works on macOS dies on the first emoji or Polish letter it prints into a pipe —
+# a hook's output always goes into one. UTF-8 mode makes both stations behave the same
+# (it is Python's default from 3.15). A value set by the caller wins.
+: "${PYTHONUTF8:=1}"
+export PYTHONUTF8
+
+# One start per candidate answers both questions. Too old: exit 1. New enough, every
+# bundled package installed: prints nothing. New enough, any of them missing: prints
+# the PYTHONPATH to run with. The interpreter builds that value itself because only it
+# knows its path syntax and list separator — a Windows Python wants `C:\…;C:\…`, and a
+# POSIX shell cannot produce that, nor safely prepend to a list MSYS has already
+# converted. A bundled package is a directory in `_vendor/` holding an `__init__.py`,
+# so the README and anything else lying there are not taken for one. Packages are
+# looked up, not imported: `find_spec` costs a few milliseconds where an import costs
+# ~50, on every start. `has_location` rules out a bare folder of the same name in the
+# current directory, which Python would otherwise take for a namespace package.
+probe="import os, sys
+if sys.version_info < tuple(map(int, '$MIN'.split('.'))): sys.exit(1)
+from importlib.util import find_spec
+vendor = os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), '_vendor')
+try: bundled = [n for n in os.listdir(vendor) if os.path.isfile(os.path.join(vendor, n, '__init__.py'))]
+except OSError: bundled = []
+if not all(getattr(find_spec(n), 'has_location', False) for n in bundled):
+    old = os.environ.get('PYTHONPATH')
+    sys.stdout.write(os.pathsep.join([vendor] + ([old] if old else [])))"
+pythonpath=
+
+# A candidate counts only if it runs the probe: `command -v` alone would accept
+# the Store stub, which exists on PATH but is not an interpreter. `$0` goes to the
+# probe as it came, so the bundled copy is found wherever this file is called from.
+usable() {
+  command -v "$1" >/dev/null 2>&1 &&
+    pythonpath=$("$@" -c "$probe" "$0" </dev/null 2>/dev/null)
+}
+
+resolve=
+if [ "${1-}" = "--resolve" ]; then resolve=yes; shift; fi
+
+start() {
+  if [ -n "$resolve" ]; then printf '%s\n%s\n' "$*" "$pythonpath"; exit 0; fi
+  if [ -n "$pythonpath" ]; then PYTHONPATH=$pythonpath; export PYTHONPATH; fi
+  exec "$@"
+}
+
+# An answer handed down by the caller (above), when it was given for this very file and
+# this PYTHONPATH. Plain string comparisons: no process is started to check it.
+if [ -z "$resolve" ] && [ -n "${TOOLS_PY_FOR-}" ] && [ "$TOOLS_PY_FOR" = "$0" ] \
+    && [ "${TOOLS_PY_BASE-}" = "${PYTHONPATH-}" ]; then
+  pythonpath=${TOOLS_PY_PATH-}
+  case "${TOOLS_PY_CMD-}" in
+    python3) start python3 "$@" ;;
+    python) start python "$@" ;;
+    "py -3") start py -3 "$@" ;;
+  esac
+  pythonpath=
+fi
+
+# The remembered answer (above). `memo` stays set only while this call should write it.
+memo=
+if [ -z "$resolve" ] && [ -n "${TOOLS_PY_REMEMBER-}" ]; then
+  case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
+  case $0 in /* | ?:*) self=$0 ;; *) self=$PWD/$0 ;; esac
+  memo=$here/.py-answer
+  if [ -f "$memo" ] && [ ! "$0" -nt "$memo" ] && [ ! "$here/_vendor" -nt "$memo" ]; then
+    m_tag= m_self= m_base= m_path= m_cmd= m_prog= m_pp= m_end=
+    { IFS= read -r m_tag; IFS= read -r m_self; IFS= read -r m_base; IFS= read -r m_path
+      IFS= read -r m_cmd; IFS= read -r m_prog; IFS= read -r m_pp; IFS= read -r m_end; } 2>/dev/null <"$memo"
+    if [ "$m_tag" = "$MEMO_TAG" ] && [ "$m_end" = end ] && [ "$m_self" = "$self" ] \
+        && [ "$m_base" = "${PYTHONPATH-}" ] && [ "$m_path" = "$PATH" ] \
+        && [ -f "$m_prog" ] && [ ! "$m_prog" -nt "$memo" ]; then
+      pythonpath=$m_pp
+      case "$m_cmd" in
+        python3 | python) start "$m_prog" "$@" ;;
+        "py -3") start "$m_prog" -3 "$@" ;;
+      esac
+      pythonpath=
+    fi
+  fi
+fi
+
+# Writes the answer just found for the next call (above), when this call should. A file
+# that cannot be written costs only the next call's question.
+# Written in place with one write and no helper program (`mv` and `mkdir` are not builtins, and a
+# start hook may run with a bare PATH): a reader that meets a file half written or written by two
+# calls at once sees no closing `end` line or another call's whole answer, never a mix of two.
+keep() {
+  [ -n "$memo" ] || return 0
+  prog=$(command -v "${1%% *}" 2>/dev/null) || return 0
+  case $prog in /* | ?:*) ;; *) return 0 ;; esac   # an alias or a function: no program to name
+  printf '%s\n' "$MEMO_TAG" "$self" "${PYTHONPATH-}" "$PATH" "$1" "$prog" "$pythonpath" end \
+    2>/dev/null >"$memo" || :
+  return 0
+}
+
+if usable python3; then keep python3; start python3 "$@"; fi
+if usable python; then keep python; start python "$@"; fi
+if usable py -3; then keep "py -3"; start py -3 "$@"; fi
+
+echo "tools/py: no Python $MIN or newer found (tried python3, python, py -3)" >&2
+exit 127

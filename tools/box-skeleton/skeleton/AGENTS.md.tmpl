@@ -1,0 +1,33 @@
+# {{NAME}} — reguły działu
+
+> **Last updated:** {{DATE}}
+> **Review cycle:** przy każdej zmianie reguł działu; plik rozwija się ręcznie, nigdy nie jest regenerowany
+
+Plik reguł działu {{NAME}} — trzeci poziom reguł obok rdzenia fundamentu i części firmowej, które wchodzą do każdej sesji przez główny plik reguł repozytorium ([`AGENTS.md`]({{ROOT_REL}}/AGENTS.md)). Ten plik obowiązuje przy pracy w dziale: w jego danych, skillach, narzędziach i projektach. Po co jest dział: {{GOAL}}
+
+**Jak wchodzi do sesji.** Claude Code wczytuje [`CLAUDE.md`](CLAUDE.md) z folderu działu — jedna linia `@AGENTS.md` — przy pierwszym odczycie pliku z tego folderu; pliki „zawsze włączone” pozostałych narzędzi agentowych zakłada skrypt `tools/rules/autoload.py` (hak przed commitem i skrypt dowiązań skilli). Tego, co dotyczy całej firmy, ten plik nie powtarza.
+
+Ścieżki bez przedrostka (`data/`, `decisions/`) liczą się od folderu działu; ścieżki zaczynające się od `tools/` albo `skills/` — od korzenia repozytorium.
+
+## Gdzie leżą reguły i wiedza działu
+
+| Co | Gdzie | Kiedy czytać |
+|---|---|---|
+| stan pracy działu | [`status.md`](status.md) | w całości, przed propozycją następnego kroku |
+| po co jest dział, ludzie, procesy, systemy zewnętrzne | [`department.md`](department.md) — karta działu | gdy pytanie dotyczy działu jako całości |
+| reguły spisane z decyzji i poprawek operatora | [`rules.yaml`](rules.yaml) — magazyn reguł działu | przy pracy w dziale, razem z `status.md`: `tools/py tools/rules/view.py --home {{NAME}} --state accepted --state proposed` |
+| gdzie co kłaść w dziale | [`placement.yaml`](placement.yaml) — rozpiska rozmieszczenia działu | gdy nie wiesz, gdzie zapisać materiał (`tools/py tools/placement/placement.py where <path>`) |
+| czego dział potrzebuje od osoby i stacji, zanim zacznie pracę | `onboarding/<block>.yaml` — bloki onboardingu działu, z pytaniami do osoby w [`extensions/sa-onboarding.md`](extensions/sa-onboarding.md) | przy `/sa-onboarding {{NAME}}` i gdy skill działu zgłasza lukę onboardingu |
+| mapa plików działu | [`catalog.md`](catalog.md) | jako mapa, nigdy jako stan |
+
+## Ścieżki, które dział dostaje z pierwszą potrzebą
+
+Szkielet zna te ścieżki, ale ich nie zakłada — robi to narzędzie albo skill, który pierwszy ich potrzebuje:
+
+- **skille działu** — `skills/{{PREFIX}}-<name>/`, każdy z bankiem lekcji; robi je skill tworzenia skilli (`sa-skill-creator`), a do narzędzi agentowych dowiązuje je skrypt dowiązań skilli;
+- **projekty działu** — `projects/<PROJECT>/` z wierszem w `_index.md` działu;
+- **decyzje działu** — `decisions/<decision>.md` i widok `data/rejestr-decyzji.md`; pierwszą zapisuje polecenie `new` narzędzia decyzji (`tools/decisions/`).
+
+## Zakres commita
+
+Dział commituje się zakresem `{{NAME}}`, projekt działu — nazwą swojego folderu. Tabela zakresów ma jeden dom, tam, gdzie repozytorium trzyma ją według rdzenia reguł (*Commit Convention*).

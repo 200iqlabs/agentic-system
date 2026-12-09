@@ -1,0 +1,84 @@
+# Konfiguracja startowa repozytorium klienta (tools/_client/), na liście `keep` aktualizacji z szablonu. Konfiguracja synchronizacji mechanicznej (tools/sync-mechanical/sync.py) — z przeliczeniem samych plików generowanych fundamentu; generator Firmy albo działu wdrożenie dopisuje do `generated` razem z jego plikami.
+#
+# Kod nie zna żadnej ścieżki repozytorium — wszystkie leżą tutaj, żeby skrypt przechodził do szablonu bez zmian razem z tools/sync-git/. Ścieżki poleceń są względne do korzenia synchronizowanego repozytorium, chyba że są bezwzględne; skrypty Pythona startują tym samym interpreterem co sync.py (wybranym przez tools/py). W argumentach działają podstawienia {upstream} i {root}. Gałąź główna nie stoi tutaj: jej jedynym domem jest `main_branch` w tools/deployment/deployment.yaml.
+
+# Strażnik aktywności innych sesji (reguła `sync-rebase-w-osobnym-worktree` w skills/sa-sync-git/rules.yaml).
+activity:
+  # Okno świeżości transkryptów i brudnych plików: przebieg nie rusza, dopóki inna sesja pracowała w tym oknie.
+  window_minutes: 60
+  transcripts: true
+  # Moduł, który wie, które katalogi transkryptów należą do tego repozytorium — głównego checkoutu i jego drzew roboczych, żywych i usuniętych. Ten moduł zna regułę, po której harness nazywa katalogi transkryptów; bez klucza strażnik liczy transkrypty ze wszystkich katalogów projektów.
+  transcripts_module: tools/sessions/transcripts.py
+  # Ile sekund przebieg czeka na zwolnienie blokady indeksu (`index.lock`), zanim strażnik uzna ją za operację gita w toku. Przebieg z haka startuje tuż po commicie, gdy reszta haka po commicie i polecenia gita innych sesji jeszcze chwilę trzymają indeks. Hak po commicie nie czeka na przebieg, bo ten biegnie w procesie odłączonym, więc limit trzyma tylko skill synchronizacji, który woła `run` wprost; 10 s to kilka zwykłych operacji gita, a blokada trzymana dłużej to praca, której commit uruchomi własny przebieg. Rebase, scalenie ani cherry-pick w toku nie są czekaniem — kończą przebieg od razu.
+  index_lock_wait_s: 10
+  files: true
+  # Brudne pliki, które nie świadczą o pracy w katalogu roboczym: wpisy rejestru sesji i strumienie dziennika zdarzeń piszą hooki każdej sesji, a aktywność sesji widać już po jej transkrypcie. Plików generowanych (generated.keep_on_merge i generated.regions niżej) strażnik też nie liczy: przelicza je w katalogu roboczym hak każdego commita z cudzej pracy w toku, więc ich data mówi, kiedy ktoś ostatnio commitował, a sama praca leży w pliku, który strażnik widzi osobno.
+  ignore:
+    - "sessions/*"
+    - "events/*"
+  # Blokada innego przebiegu synchronizacji starsza niż tyle minut jest martwa i zostaje zdjęta.
+  lock_stale_minutes: 30
+
+# Pliki w całości generowane: przy scaleniu sterownik zostawia bieżącą stronę — naszą, bo worktree przebiegu stoi na naszym HEAD — a prawdę przywraca przeliczenie (skill sa-sync-git, krok 5b).
+generated:
+  keep_on_merge:
+    - registry/task-index.md
+  # Pliki pisane ręcznie z sekcjami generowanymi między znacznikami: tablica encji ma sekcję zadań (tools/tasks/regen.py) i sekcję blokad (tools/events/project.py). Plik zmieniony w katalogu roboczym tylko wewnątrz tych sekcji strażnik traktuje jak plik generowany; zmiana poza nimi jest czyjąś pracą.
+  regions:
+    - pattern: "*/status.md"
+      markers:
+        - ["<!-- AUTO:START -->", "<!-- AUTO:END -->"]
+        - ["<!-- AUTO-BLOCK:START -->", "<!-- AUTO-BLOCK:END -->"]
+  # Generator biegnie tylko wtedy, gdy któryś z jego plików zmieniły obie strony od punktu rozejścia — tylko wtedy sterownik albo resolve.py mogły zgubić czyjeś wiersze. Bez warunku generator stemplujący datę dokładałby commit do każdego przebiegu z obiema stronami.
+  regen:
+    - run: [tools/tasks/regen.py, --schema, tools/tasks/schema.yaml]
+      when_both_sides_change: ["registry/task-index.md", "*/status.md"]
+    - run: [tools/decisions/decisions.py, view, --all]
+      when_both_sides_change: ["*/data/rejestr-decyzji.md", "registry/decisions/_index.md"]
+  # Scope commita z przeliczeniem. `{parent}` to nazwa katalogu, w którym leży plik — scope encji to nazwa jej folderu. Plik zmieniony przez przeliczenie, którego żadna reguła nie obejmuje, zatrzymuje przebieg.
+  scopes:
+    - {pattern: "registry/task-index.md", scope: tasks}
+    - {pattern: "registry/decisions/_index.md", scope: registry}
+    - {pattern: "*/status.md", scope: "{parent}"}
+    - {pattern: "*/data/rejestr-decyzji.md", scope: "{grandparent}"}
+
+# Narzędzia z tools/sync-git/, wołane bez zmian.
+tools:
+  resolve: tools/sync-git/resolve.py
+  # Zapowiedziane kolizje numerów, przed scaleniem (kod 1 = kolizja → do agenta).
+  collisions:
+    - [tools/sync-git/task_ids.py, collisions, --against, "{upstream}"]
+    - [tools/sync-git/counters.py, collisions, --against, "{upstream}"]
+
+# Zapis przebiegu w dzienniku zdarzeń (typ `przebieg_synchronizacji`, tools/events/schema.yaml).
+events:
+  append: [tools/events/append.py, --root, "{root}"]
+  # Synchronizacja dotyczy całego repozytorium, nie jednej encji (wartość pola `encja` wpisu).
+  entity: "."
+  # Moduł dziennika, którym sygnał dni od ostatniej synchronizacji czyta wpisy i ustala osobę tej stacji — format strumieni i piszący mają jeden dom.
+  ledger: tools/events/ledger.py
+
+# Pobranie z originu przy starcie sesji (start.py, hak SessionStart z bloku ustawień harnessu). Gałęzi nie rusza.
+session_start:
+  # Co pobrać, gdy gałąź sesji niczego nie śledzi — sesja w drzewie roboczym pracuje na gałęzi bez upstreamu, a nie widziała zwykle tego, co przybyło na gałąź główną. Bez klucza `default_upstream`: `origin/<gałąź główna>`, z gałęzią główną z `main_branch` w tools/deployment/deployment.yaml; klucz wpisuje się tylko dla innego upstreamu.
+  # Limit czasu samego pobrania; limit całego haka w bloku ustawień jest o 10 s dłuższy, na start interpretera i odczyty gita.
+  fetch_timeout_s: 15
+  # Pobranie młodsze niż tyle sekund hak uznaje za świeże i go nie powtarza: liczy wtedy, czego gałąź nie ma, ze wskaźnika originu takiego, jaki już jest, i mówi w tej linii, z jak starego stanu liczy; 0 wyłącza pomijanie. Wiek pobrania daje FETCH_HEAD tego drzewa roboczego, dopóki niesie czubek wskaźnika (pobranie, które padło, zostawia go pustym), a bez FETCH_HEAD — najnowszy wpis refloga wskaźnika; wiek, którego nie da się ustalić, to pobranie jak dawniej. Przy forkach, wznowieniach i kilku sesjach otwieranych naraz każda sesja pobierałaby inaczej to samo.
+  fetch_fresh_s: 120
+  # Ile nowych commitów wypisać z tematem; resztę hak liczy i podaje polecenie, które je pokaże.
+  list_max: 10
+  # Temat commita ucięty do tylu znaków.
+  subject_max: 100
+
+# Czas na operacje sieciowe (pobranie, push), w sekundach.
+network_timeout_s: 180
+# Refy przebiegów (refs/sync-mechanical/…) i katalogi przebiegów starsze niż tyle dni są przycinane.
+keep_days: 30
+
+# Pliki stanu, które `bring` (wprowadzenie gałęzi, np. pracy nocnej) bierze z gałęzi głównej, gdy są tam nowsze:
+# zadania w rejestrach działów, ich projektów i Firmy.
+bring:
+  state_files:
+    - "departments/*/tasks/*.md"
+    - "company/tasks/*.md"
+    - "company/*/tasks/*.md"

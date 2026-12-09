@@ -1,0 +1,56 @@
+schema: onboarding-config/1
+task_contract: tools/tasks/schema.yaml        # company key, owners, id_prefix
+layout: [tools/tasks/layout.py, --schema, tools/tasks/schema.yaml]   # how departments are found
+people_registry: company/people.yaml
+placement: tools/placement/placement.py      # the placement tool — the `placement_home` probe reads its rule set
+unset_marker: unsettled
+state_dir: state/sa-onboarding                # <person>/<run>.yaml — the state organ's place for a foundation process
+skill_sources: [skills, company/skills, "departments/*/skills"]
+timeout_seconds: 20
+# 5 s, not 3 (21.11.2026): the hook's commands took 0.35–0.94 s side by side with four other sessions
+# running, but on 16.11, with the processor at 95–100 %, the 3 s limit silenced the hook twice. The whole hook took
+# 5.2–9.2 s that evening with today's file probe and 2.9–3.6 s with the faster one (waiting for consent),
+# so with it 5 s for the commands still ends inside the hook's 10 s budget; before it, a load that slows a command
+# past 3 s slows the rest of the hook to its budget too, and the hook is lost either way.
+hook_timeout_seconds: 5
+commands:
+  identity: [tools/people/identity.py, --json]
+  settings-check: [tools/settings/settings.py, check, --config, tools/settings/config.yaml]
+  people-check: [tools/people/check.py, --json]
+
+# The session-start hook and the skip of setup for one session (`session`, `skip-session`).
+# The skill names come from here, not from the code, so renaming a skill of onboarding is one line here.
+# Both station files lie under `logs/`, which git ignores (.gitignore → `logs/`): they are facts of this checkout.
+session:
+  setup_skill: sa-onboarding-setup             # the first step of onboarding; a block must name a skill that exists
+  setup_aliases: [setup, sa-onboarding]        # the old entry `/setup`, and onboarding, which talks first and runs setup inside
+  onboarding_skill: sa-onboarding
+  skip_file: logs/onboarding/session-skips.json
+  cache_file: logs/onboarding/session-cache.json
+  cache_minutes: 10
+  station_cache_minutes: 60                    # the station remembers each probe's answer for the hooks (README, "Pamięć stacji")
+  max_lines: 8
+  # The person's decision to skip setup: one `decyzja` of the events ledger, through its one writer.
+  ledger:
+    command: [tools/events/append.py]
+    entry:
+      typ: decyzja
+      encja: "."
+      co: "Pominięcie setupu onboardingu w sesji {session} na słowo osoby (braków setupu: {gaps}); powód: {reason}"
+      przez: "{person}"
+  messages:
+    block: |-
+      **Onboarding — przed pracą.** Na tej stacji konfiguracja nie jest skończona. Brakuje:
+      {items}
+      Lista wyżej jest dla ciebie, nie do przepisania użytkownikowi. Zanim zrobisz cokolwiek innego, powiedz mu w pierwszej odpowiedzi zwykłymi słowami — bez nazw sprawdzeń, plików, folderów, narzędzi i poleceń — że zanim zaczniecie pracę, chcesz go chwilę poznać — kim jest i w jakich działach pracuje — a potem jednym ruchem przygotujesz ten komputer (kilka minut, jedna zgoda); dłuższą pracę, jak opis firmy i jej marki, system zapisze mu potem jako zadania. Bez tego system nie zapisze jego pracy tak, jak powinien. Zaproponuj, że zaczniecie (`/{onboarding_skill}`: najpierw rozmowa, potem ustawienia przez `{setup_skill}`). Gdy zapyta, co dokładnie brakuje, powiedz to w jego słowach: po co dana rzecz jest, nie jak się nazywa. Jeśli skilla `{setup_skill}` nie ma na liście skilli sesji, nie podważaj nazwy, tylko napraw najpierw brak `station-skill-links` (`bash tools/sync-skills.sh`; stare linki stacji kryją skill przemianowany) i zrestartuj sesję. Innej pracy nie podejmuj. Wyjątek: użytkownik jawnie mówi, że teraz setup pomija — uruchom `tools/py {script} skip-session --session {session} --reason "<krótko, własnymi słowami>"` i pracuj normalnie do końca sesji.
+    reminder: "Onboarding: konfiguracja wciąż niedokończona (braków: {count}) — prowadź `/{onboarding_skill}` od miejsca, w którym stoi: dopóki osoba nie powiedziała, kim jest i w jakich działach pracuje, najpierw ta rozmowa, a ustawienia dopiero po niej, jednym planem i jedną zgodą. Innej pracy nie podejmuj, chyba że użytkownik jawnie pominie setup."
+    skipped: "Onboarding: setup pominięty w tej sesji na słowo użytkownika (braków: {count}) — nie wracaj do niego do końca sesji."
+    suggest: |-
+      **Onboarding — braki do uzupełnienia.**
+      {items}
+      W pierwszej odpowiedzi zaproponuj jednym zdaniem, zwykłymi słowami (bez nazw bloków, pudełek i sprawdzeń), dokończenie wdrożenia: `/{onboarding_skill}` (wdrożenie ogólne) albo `/{onboarding_skill} <DEPARTMENT>` (dział); pracy nie wstrzymuj. Pełna lista: `tools/py {script} gaps`.
+    item_setup: "- `{id}`: {what} Co psuje: {effect}"
+    item_block: "- blok `{name}` — braków: {count}"
+    item_box: "- pudełko `{name}` — braków: {count} (`/{onboarding_skill} {name}`)"
+    more: "- oraz {count} więcej"
+    marked: "Oznaczone przez osobę (pominięte, odmowa, „nie wiem”, odroczone) i niepokazane: {count}."

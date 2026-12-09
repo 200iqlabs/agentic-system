@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Thin wrapper that runs the tracked hook implementation in tools/hooks/ — a regular
+# executable file, not a symlink, for the reason given in .githooks/pre-commit.
+#
+# A checkout whose tree predates the implementation has none to run, and core.hooksPath may
+# point at another checkout's .githooks (a worktree uses the main checkout's), so the wrapper
+# steps aside rather than print an error after every commit there.
+impl="$(git rev-parse --show-toplevel)/tools/hooks/post-commit"
+[[ -f "$impl" ]] || exit 0
+exec bash "$impl" "$@"

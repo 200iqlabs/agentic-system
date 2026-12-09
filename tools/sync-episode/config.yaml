@@ -1,0 +1,14 @@
+# The switches of the episode tool (tools/sync-episode/episode.py) — data the tool reads.
+
+# A substantive contradiction — both sides changed the same row or sentence differently, and no rule of the skill
+# sa-sync-git (step 5) settles it.
+#   false — the exchange stops, as today (skill sa-sync-git, steps 5d and 6): the hunk stays, the merge is not
+#           finished and nothing lands; a person answers the question before anything goes out.
+#   true  — the decision: in Markdown text and tables both versions stay in the file in a block marked „do uzgodnienia”
+#           (who, when) — `resolve --mode keep-both-marked` — the merge is finished and lands, and the question goes to
+#           the authors; a structured field takes the newer commit's value; code, rules, settings, skills and roles
+#           stop as today. The operator's condition: switched on only once the rules core explains the block to every
+#           agent (the recommendation's layers 3 and 6), and the block's format below is settled there.
+# Switched on 2026-11-06: the rules core explains the block (FOUNDATION.md → The Exchange of Changes, core version 7),
+# the glossary is tools/wording/glossary.yaml and the linter reports every open block (check #36 `pending-agreement`).
+nonblocking_dispute: true

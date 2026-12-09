@@ -1,0 +1,25 @@
+# Department marker. The tools find departments by this file, never by a list of names:
+# a directory directly under a department root (`departments.roots` in
+# tools/tasks/schema.yaml) is a department when this file sits in it.
+#
+# What the department holds is disclosed here, one layer below the contract:
+#   - its projects are always `projects/<PROJECT>/` — the same in every department, so
+#     they are not listed here (the folders are the list);
+#   - anything else it keeps as entities is declared under `collections`, with the shape
+#     of one entity: `folder` (one directory per entity, the full entity layout, and an
+#     optional `anchor` file each one carries) or `file` (one Markdown file per entity).
+#
+# The example department declares no collections. A sales department might declare:
+#
+#   collections:
+#     customers:
+#       shape: folder
+#       anchor: customer.md
+#     prospects:
+#       shape: file
+#
+# A department may also list its processes under `processes` — kebab-case names, one per process. A skill of a process is named `<prefix>-<process>-<work>` and takes the process as its area (skills/sa-skill-creator/contract.md, part 2). A sales department might list:
+#
+#   processes: [prospecting, outreach, closing]
+name: EXAMPLE_DEPARTMENT
+prefix: example

@@ -1,0 +1,10 @@
+# The company layer's declaration for the tools: the company's prefix — the prefix of its skills and of its task
+# numbers (`org-4821`) — and optionally its processes, in the shape of the fields of a department's `box.yaml`. The
+# company is not a box: its folder has a fixed place, so the file marks nothing, it only declares.
+#
+# It comes with the prefix `org`, so that the company's startup tasks have it from the first day; the setup skill
+# (the step about the place of entities) leaves a file that is already there — changing the prefix is changing this
+# one line, before the company's first task is created.
+
+# A word of the domain, not the company's name — like the departments' prefixes, it says whose work this is.
+prefix: org

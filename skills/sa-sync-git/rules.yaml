@@ -1,0 +1,157 @@
+# Rule store of the home `sa-sync-git` — rules for synchronising the repository with origin, which
+# the skill `/sa-sync-git` carries out step by step (steps 4 and 8) and refers to by name.
+#
+# Three rules moved here on 2026-10-01 from the root store (`rules.yaml`) by decision of the person
+# in the role covering this home: the concise view of the root store, which the session start hook
+# injects into every session, exceeded the hook's limit (9 606 characters against 9 500), and the
+# skill carries these three rules in full as its steps anyway. They bind every synchronisation with
+# origin — by the skill or by the mechanical synchronisation tool (`tools/sync-mechanical/`), which
+# refers to them by name.
+#
+# Schema, states, adding a rule and approving a change: tools/rules/README.md. Validation: tools/py
+# tools/rules/validate.py. View: tools/py tools/rules/view.py --home sa-sync-git.
+
+schema: rule-store/1
+home: sa-sync-git
+covering_role: unsettled
+last_updated: 2026-11-23
+description: >-
+  Rules for synchronising the repository with origin while other sessions are in progress — merging with origin in a separate worktree, merging commits that arrived meanwhile, and generated files or a session event log in the way of the branch fast-forward.
+
+rules:
+
+  - id: sync-rebase-w-osobnym-worktree
+    content: >-
+      When synchronising the repository while other sessions are working and origin has new commits, merge it with our branch in a separate worktree (`git merge`, our commits keep their hashes) and finish by fast-forwarding the main working directory to the result with the command `sync.py land` (`git merge --ff-only`), never through stash.
+    scope: >-
+      Every synchronisation with origin (`/sa-sync-git`, pull, merge with origin) in a working directory where other sessions may be working; a run started by a hook waits for the other sessions (freshness of transcripts and of files from the last hour), and a run on the person's command (`sync.py run --operator`, `land`) does not wait — other sessions' work is protected by the fast-forward itself, which refuses instead of overwriting.
+    anti_scope: >-
+      Origin with no new commits — a push is enough; origin with new commits while we have no unpushed ones — there is nothing to merge, `sync.py run` fast-forwards the branch to origin; reports of a session that is still working during the sync — you do not commit those, they stay for the next sync.
+    exception_path: >-
+      The branch moved meanwhile because other sessions of this station committed — merge the new tip of the branch into the result (rule `sync-galaz-ruszona-przepnij-nowe-commity`). Only generated files or a session event log with a clean tail lie in the way — `land` clears them itself (rules `sync-odmowa-resetu-na-plikach-generowanych` and `sync-odmowa-resetu-na-ogonie-dziennika-zdarzen`). Any other refusal or branch movement: do not force — leave the worktree, describe the state to the user and propose finishing in a new chat. Compare a red result of the task id verifier with the state from before the sync before you treat it as a block; record a new case in the skill's lesson bank (`lesson_bank.py case skills/sa-sync-git`) — a person turns it into a rule.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: sa-sync-git
+    state: accepted
+    counter: 2
+
+  - id: sync-galaz-ruszona-przepnij-nowe-commity
+    content: >-
+      When during a sync the branch in the main working directory received commits of other sessions of this station, do not abort — merge the new tip of the branch into the result in the worktree (`git merge`), check the added commits like the rest (number collisions, regeneration, verifiers, linter), record the new branch point and only then run `sync.py land`, which refuses without this merge.
+    scope: >-
+      Step 8 of `/sa-sync-git`, when the branch no longer stands at the point recorded before the merge but is its descendant — commits of this station's sessions made between preparing the result and landing, including ones among which there is a merge. With several active sessions this is an ordinary case, not an exceptional one.
+    anti_scope: >-
+      New commits on origin — that is a repeat of the merge after a rejected push, not this rule. A branch that is not a descendant of the recorded point (someone rewrote history: `reset`, `amend`, `rebase`) — that is a stop with a description of the state.
+    exception_path: >-
+      The merge stops on a conflict outside generated files, the branch is not a descendant of the recorded point, or it moves a third time — stop without forcing, leave the worktree and describe the state to the operator. The new commits enter the result with the same hashes, so their sessions can keep citing them and there is nothing to rewrite. Record a new case in the skill's lesson bank (`lesson_bank.py case skills/sa-sync-git`) — a person turns it into a rule.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: sa-sync-git
+    state: accepted
+    counter: 1
+
+  - id: sync-odmowa-resetu-na-plikach-generowanych
+    content: >-
+      When generated files lie in the way of the branch fast-forward and their change in the main working directory lies entirely in generated content, a run on the person's command (`sync.py land`, `run --operator`) itself restores them to `HEAD`, fast-forwards the branch and recreates them with the generator from the working directory — do not assemble this sequence by hand.
+    scope: >-
+      Step 0 and step 8 of `/sa-sync-git`: the blocking files are the intersection of the dirty files of the main working directory with the files that differ between the old and the new `HEAD`, and each of them is a task registry index or a `status.md` in which every changed hunk lies between the `AUTO` markers. The generator computes these files from the working directory, so it recreates other sessions' work in progress in them without loss.
+    anti_scope: >-
+      A file with even one changed line outside generated content, every hand-written file, and an untracked file at a path that origin adds — that is other sessions' work in progress, and a refusal of the fast-forward means stop.
+    exception_path: >-
+      Beside the generated files lies any file with work — the script touches none of them and stops the whole run: stop, describe the state. The generator ends with an error — an `uwaga:` (note:) line, the next commit will recreate the file. Record a new case in the skill's lesson bank (`lesson_bank.py case skills/sa-sync-git`) — a person turns it into a rule.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: sa-sync-git
+    state: accepted
+    counter: 1
+
+  - id: sync-odmowa-resetu-na-ogonie-dziennika-zdarzen
+    content: >-
+      When a session event log (`events/**.jsonl`) lies in the way of the branch fast-forward and its change in the main working directory is only lines appended at the end of the version from `HEAD`, the script (`sync.py`, key `append_only`) itself keeps this tail, restores the log to `HEAD`, fast-forwards the branch and appends the tail to the new version — do not assemble this sequence by hand.
+    scope: >-
+      Step 0 and step 8 of `/sa-sync-git`: the blocking file is a session event log that differs between the old and the new `HEAD`, and a working session, including the one doing the sync, appended lines to it after the old `HEAD`. The log is append-only, so the new version from the result and the same tail carry everything there was.
+    anti_scope: >-
+      A log with a change other than a tail — a line changed, removed or inserted in the middle, also a staged version that is not the beginning of the same appending and every other file outside generated files: a refusal of the fast-forward because of such a file means stop.
+    exception_path: >-
+      The script refuses because the beginning of the file differs from the version from `HEAD` — stop, describe the state. The fast-forward refuses anyway — the script returns the file and its staging as they were, and that is a stop too. It reports removed staging with an `uwaga:` line, and that line goes into the report. You do not rewrite the tail, even if it carries old commit hashes.
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: sa-sync-git
+    state: accepted
+    counter: 2
+
+  - id: sync-nie-rebase-z-autostash-przy-zywych-sesjach
+    content: >-
+      Do not synchronise with origin by a rebase with `--autostash` while live sessions are working — it leaves conflict markers in the files of their register.
+    scope: >-
+      Every synchronisation with origin in a working directory where other sessions are working; the skill goes by a merge in a separate worktree (rule `sync-rebase-w-osobnym-worktree`).
+    anti_scope: >-
+      Synchronisation when no other session is working in the directory — there is then no one whose register files could be left in conflict.
+    exception_path: >-
+      The skill cannot merge in a given situation without a rebase with autostash — stop and describe the state to the operator, do not reach for autostash. Record a new case in the skill's lesson bank.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: sa-sync-git
+    state: accepted
+    counter: 1
+
+  - id: sync-lokalne-commity-ida-na-origin-bez-pytania
+    content: >-
+      During a synchronisation, local commits, including ones with a plan or a working document, go to origin together with the rest — the agent decides what to do with them without asking, because the goal of synchronisation is simple: being in line with origin.
+    scope: >-
+      Every synchronisation with origin — the skill and the mechanical run.
+    anti_scope: >-
+      A substantive contradiction of two sides about the same thing (an amount, a scope, a verdict), a file that looks half-edited, and changes of a session that is still working — these stay a question or wait for the next synchronisation.
+    exception_path: >-
+      The operator explicitly says not to push something — apply it to the paths named and name them in the report. You do not know whether a commit is someone else's and unfinished — leave it and name it in the report; do not ask about what the goal of synchronisation already settles.
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: sa-sync-git
+    state: accepted
+    counter: 1
+
+  - id: zmiane-synchronizacji-sprawdza-niezalezny-podagent
+    content: >-
+      Before wiring in a change to the synchronisation tool that many sessions use at once, give it for checking to an independent subagent on the strongest model — one that did not write it — with the task of finding cases that break it and running them through a simulation.
+    scope: >-
+      Changes to the synchronisation skill, to the mechanical synchronisation tool (`tools/sync-mechanical/`) and to the hooks every synchronisation with origin passes through — before the change is first used on a real repository.
+    anti_scope: >-
+      Fixes of the text alone (a typo, a link) with no change of behaviour; other shared tools (commit hooks, session hooks) — this rule does not cover them for now.
+    exception_path: >-
+      The change is urgent because synchronisation is stuck — wire it in with the risk named and give it for checking right after wiring it in; you do not know whether the change changes behaviour — give it for checking;
+    source_signal:
+      kind: operator-correction
+      source: >-
+        Foundation rule.
+    home: sa-sync-git
+    state: accepted
+    counter: 1
+
+  - id: poprawka-ze-scalenia-nie-zdejmuj-scalonych-plikow
+    content: >-
+      When splitting a fix out of a merge commit, do not unstage the files git merged automatically — and after such a step compare the result with a plain merge, because otherwise other people's changes, for example tests, silently disappear.
+    scope: >-
+      Every synchronisation with origin in which the agent splits a merge commit — moves a post-merge fix out into a separate commit, reverts part of the merge or reassembles it.
+    anti_scope: >-
+      A merge with no splitting; files the agent resolved itself in a conflict — those are its decision and stay as it resolved them.
+    exception_path: >-
+      The comparison with a plain merge shows a difference you cannot explain — stop before sending and show the difference to the person;
+    source_signal:
+      kind: incident
+      source: >-
+        Foundation rule.
+    home: sa-sync-git
+    state: accepted
+    counter: 1

@@ -1,0 +1,105 @@
+# Konfiguracja startowa repozytorium klienta (tools/_client/), na liście `keep` aktualizacji z szablonu. Inboks w korzeniu repozytorium — ustawienia narzędzia i lista rodzajów materiału, bez rodzajów, które wskazują miejsca jednego wdrożenia; rodzaj firmowy (np. wrzutka tematu dla działu, który go przyjmuje) wdrożenie dopisuje, gdy ma jego miejsce.
+#
+# Read by tools/inbox/inbox.py only. Prose: tools/inbox/README.md.
+#
+# The original is kept as a reference, in the repository or in the station's store of raw material; only duplicates of a kept file and technical copies are deleted. Large files go into the repository through Git LFS.
+#
+# The kind list is a transitional home. Once the placement rule set carries the kinds of material as data, `fate` and the place become fields of it and this list goes. The place column is not a new home of "where what lies": it points at the rules that already say it.
+
+# A file above this size is a large file, whatever its kind (MiB: 1024 × 1024 bytes); recordings and video are large at any size (`large_file` below). A large file goes where the row on large files of the placement rule set puts it (placement.yaml): into the repository with its content in Git LFS — where the root .gitattributes holds no Git LFS rule, to the station's store of raw material. The pre-commit hook stops a staged file above this size that does not go through Git LFS (`inbox.py check-staged`). A default, to be changed in one sentence.
+size_threshold_mb: 10
+
+# A file modified less than this many seconds ago is left for the next intake: it may still be being written, or the adapter or paste that wrote it is about to take it in with its own provenance. It is counted as waiting all the same.
+quiet_seconds: 10
+
+# What an intake never takes in. Hidden files and folders (a leading dot, or the Windows hidden or system attribute) are always skipped, besides these.
+skip:
+  # Files at the inbox's own root only — the note that tells a person what to drop here.
+  root_files: [README.md]
+  # Placeholders of a file still being downloaded or written: browsers' partial downloads, Office's owner files (`~$name.docx`) and Word's temporary saves (`~WRL0001.tmp`). A plain `.bak` or `.tmp` is a technical copy instead, taken in and deleted on settlement. All three lists are matched case-insensitively.
+  suffixes: [.part, .partial, .crdownload, .download, .opdownload]
+  prefixes: ["~$", "~wrl"]
+  names: [.gitkeep, desktop.ini, thumbs.db]
+
+# The kinds of material. The model names a file's kind in the plan; the script derives its fate from the row:
+#   id              kebab-case — what `settle --kind` takes and the settlement records in `rodzaj`
+#   name            the kind's name for a person
+#   recognition     how to tell it — a hint for the plan, never read by the script
+#   extensions      the usual extensions — a hint, except on a kind with `large_file`, whose extensions make a file a large one whatever kind the plan names
+#   fate            kept | deleted — a deleted original is recorded by its settlement as `los: usuniety` (the events contract)
+#   large_file      true: a large file at any size — it goes where the row on large files puts it
+#   duplicate       true: deleted only when its intake carries `duplikat_ref` — the duplicate of a file already taken in
+#   place           where a kept original goes in the repository, by the rule that already says it
+# The one kind deleted with no duplicate behind it is the events contract's `technical_copy_kind` (tools/events/schema.yaml); the tool refuses a list in which any other kind is deleted. There is no default kind: material no row fits goes to the person as a question about what should happen to it.
+kinds:
+  - id: transcript
+    name: transkrypt spotkania albo rozmowy
+    recognition: tekst z mówcami i czasem
+    extensions: [.md, .txt, .vtt, .srt, .docx]
+    fate: kept
+    place: "przy spotkaniu — obok notatki spotkania, `…-transkrypt.md`, gdy wdrożenie ma konwencję notatek spotkań; w innym razie `archive/` encji (krok 6 skilla przyjęcia surowca, skills/sa-ingest/SKILL.md)"
+
+  - id: message
+    name: wiadomość — mail, czat, eksport rozmowy
+    recognition: nadawca i adresat; eksport czatu
+    extensions: [.eml, .msg, .txt, .json, .html, .zip]
+    fate: kept
+    place: "wiadomość ze stroną spoza organizacji — `communication/` encji, pod nazwą z rdzenia reguł (FOUNDATION.md → Communication Files); wiadomość między osobami firmy (rejestr osób) — nigdy `communication/`; oryginał w innym formacie — `archive/` encji (krok 6 skilla przyjęcia surowca)"
+
+  - id: external-document
+    name: dokument od kogoś z zewnątrz — umowa, oferta, brief, opis
+    recognition: dokument od nadawcy spoza firmy
+    extensions: [.pdf, .docx, .doc, .md, .odt, .pptx, .rtf]
+    fate: kept
+    place: "`archive/` encji (krok 6 skilla przyjęcia surowca)"
+
+  - id: recording
+    name: nagranie głosowe albo wideo
+    recognition: plik dźwiękowy albo filmowy; transkrypt, gdy powstanie, dostaje własne przyjęcie z `pochodzi_z`
+    extensions: [.m4a, .mp3, .ogg, .opus, .wav, .aac, .flac, .amr, .mp4, .mov, .m4v, .webm, .mkv, .avi]
+    fate: kept
+    large_file: true
+    place: "`archive/` encji, z treścią w Git LFS (wiersz „large file” rozpiski rozmieszczenia, placement.yaml); w repozytorium bez reguł Git LFS w .gitattributes — magazyn surowca stacji, pod nazwą z sumy"
+
+  - id: data-export
+    name: eksport danych z systemu rekordów
+    recognition: tabela z CRM albo z płatności
+    extensions: [.csv, .tsv, .xlsx, .xls, .json]
+    fate: kept
+    place: "`archive/` encji (krok 6 skilla przyjęcia surowca)"
+
+  - id: image-input
+    name: obraz jako wsad pracy — zdjęcia produktu, wzorzec
+    recognition: obraz wskazany jako wejście badania albo zlecenia
+    extensions: [.png, .jpg, .jpeg, .webp, .heic, .tif, .tiff, .gif]
+    fate: kept
+    place: "folder wejść pracy, która go używa (`data/<praca>/inputs/` encji)"
+
+  - id: image-info
+    name: obraz jako nośnik informacji — zrzut ekranu z danymi
+    recognition: obraz, z którego wyciąga się fakt
+    extensions: [.png, .jpg, .jpeg, .webp, .heic, .gif]
+    fate: kept
+    place: "`archive/` encji (krok 6 skilla przyjęcia surowca)"
+
+  - id: note
+    name: notatka człowieka, pomysł
+    recognition: krótki tekst bez nadawcy z zewnątrz; wklejka
+    extensions: [.md, .txt]
+    fate: kept
+    place: "`archive/` encji; wklejka pod nazwą `archive/<date>_inline-<kind>.md` (krok 6 skilla przyjęcia surowca)"
+
+  - id: technical-copy
+    name: kopia techniczna
+    recognition: plik zapasowy albo tymczasowy edytora
+    extensions: [.bak, .tmp, .old, .orig, .swp]
+    fate: deleted
+    place: "—"
+
+  - id: duplicate
+    name: duplikat
+    recognition: przyjęcie z `duplikat_ref` — ta sama suma co plik już przyjęty
+    extensions: []
+    fate: deleted
+    duplicate: true
+    place: "—"

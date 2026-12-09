@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Post-merge hook — runs after a merge that succeeded, `git pull` included. Two jobs, in this
+# order:
+#
+#   1. Git LFS's own post-merge — when the repository keeps files in Git LFS (a tracked
+#      .gitattributes names `filter=lfs`) and git-lfs is on PATH. Git LFS writes a hook of this
+#      name into every repository it touches, and the installers (tools/hooks/install.sh) put
+#      this one in its place, so this one runs Git LFS's command itself: installing it never
+#      loses what Git LFS does here (it marks lockable files read-only).
+#   2. Relinking the skills — tools/sync-skills.sh, quietly. Skills, roles and department tools
+#      reach the agent harnesses as links that script makes; a merge that adds, moves or removes
+#      one leaves them stale until it runs again. Installed on every station by the normal setup
+#      so a new machine needs no step of its own.
+#
+# Never fails anything: the merge is already made. A tree without the script is left as it is.
+# Installed by tools/hooks/install.sh; .githooks/post-merge runs this file where core.hooksPath
+# points at .githooks. tools/hooks/post-checkout is its twin for checkouts.
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$root" || exit 0
+
+if command -v git-lfs >/dev/null 2>&1 &&
+  git grep -q -F -e filter=lfs -- .gitattributes '*/.gitattributes' 2>/dev/null; then
+  git lfs post-merge "$@" || true
+fi
+
+if [ -f tools/sync-skills.sh ]; then
+  bash tools/sync-skills.sh >/dev/null 2>&1
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "post-merge: tools/sync-skills.sh exited $status - run it to see why (the merge itself is done)" >&2
+  fi
+fi
+exit 0

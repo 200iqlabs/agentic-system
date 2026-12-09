@@ -1,0 +1,79 @@
+# Ustawienia przebiegu zamknięcia (tools/tasks/close.py) w tym repozytorium — konfiguracja startowa z tools/_client/, na liście `keep` aktualizacji z szablonu. Podaje je hak po commicie (HOOK_CLOSE_CONFIG w tools/hooks/post-commit) i każde ręczne wywołanie: --config tools/tasks/close.yaml; ten plik jest zarazem domyślną konfiguracją narzędzia (DEFAULT_CONFIG w close.py). Co przebieg robi i czego nie robi: nagłówek close.py.
+
+lint_config: tools/context-lint/config.yaml
+row_max_age_days: 14
+events_append: tools/events/append.py
+rhythm: zamkniecie-encji
+registry_scope: tasks
+
+# Odsyłacze przepięte poza archiwizującą encją idą osobnymi commitami, po jednym na zakres, tylko ich ścieżkami. Plik w encji bierze zakres encji, plik poza encjami — zakres najdłuższego pasującego przedrostka niżej (zakresy systemowe fundamentu: tools/commit-scopes.md; własne zakresy repozytorium: jego tabela zakresów), a gdy nic nie pasuje — `default_scope`; węższe dopasowanie wygrywa. Zakres, który repozytorium dopisze do swojej tabeli, dopisuje się też tutaj.
+path_scopes:
+  - {prefix: tools, scope: tools}
+  - {prefix: skills, scope: skills}
+  - {prefix: company, scope: company}
+  - {prefix: outputs, scope: outputs}
+default_scope: repo
+knowledge_group: przeniesienie-wiedzy
+
+state_headers: [Stan, State, Status]
+date_columns: [Data, Date, Zamknięte, Kiedy]
+link_columns: [Notatka, Notatki, Źródło, Link, Note]
+
+labels:
+  row_headline: "**{title} — zamknięte {closed_dm} (`{id}`)**"
+  row_link_text: "zadanie"
+  empty_cell: "—"
+  archive_title: "# {entity} — Archiwum statusu"
+  archive_intro: "Zamknięte pozycje wyniesione ze `status.md`. **Nie czytać**, chyba że ktoś pyta o historię zamknięć. Legenda: 🟢 DONE"
+  archive_updated: "_Last updated: {date}._"
+  commit_message: "docs({scope},zamkniecie): {summary}"
+  commit_trailer: "Przebieg zamknięcia po commicie {trigger} — tools/tasks/close.py, bez komendy (zamknięcie sesji wyzwalane zdarzeniem)."
+  summary_join: "; "
+  summary_archived: "zadania zamknięte przeniesione do archiwum przy commicie: {n} ({ids})"
+  summary_renamed: "pod nową nazwą, bo archiwum miało już plik o starej: {names}"
+  summary_successor: "następne wystąpienie otwarte ({ids})"
+  summary_relinked: "odsyłacze przepięte, plików: {n}"
+  ids_many: "zadań: {n}"
+  relink_commit_message: "docs({scope},zamkniecie): odsyłacze do zadań {entity} przeniesionych do archiwum prowadzą do archiwum — plików: {n} ({ids})"
+  skip_relink: "odsyłacze w plikach z niezacommitowanymi zmianami nieprzepięte (plików: {n}) — zostają martwe do naprawy: {files}"
+  skip_relink_changed: "pliki zmienione przez kogoś innego po przepięciu ich odsyłaczy nie weszły do commita przebiegu (plików: {n}) — naprawa zostaje w pliku i wejdzie z commitem tego, kto go zacommituje: {files}"
+  report_relink_commit: "  {scope}: odsyłacze przepięte, plików: {n} → commit {sha}"
+  report_relink_failed: "  {scope}: odsyłacze nieprzepięte (plików: {n}), pliki wróciły do stanu z HEAD — {reason}"
+  report_relink_failed_partial: "  {scope}: odsyłacze nieprzepięte (plików: {n}), a pliki przywrócone tylko częściowo — {reason}; nadal różne od HEAD: {left}; gdy żadna inna sesja nie trzyma już blokady indeksu, napraw poleceniem: {repair}"
+  summary_rows_added: "wiersze zamknięcia dopisane do tablicy: {n}"
+  summary_rows_aged: "najstarsze wiersze zamknięcia przeniesione do archiwum tablicy: {n}"
+  skip_board: "{file} ma niezacommitowane zmiany — zostaje dla następnego commita, który dotknie encji"
+  skip_task: "{id} ({file}) ma niezacommitowane zmiany — zostaje dla następnego commita"
+  skip_archive_taken: "{id} ({file}): archiwum ma już i {name}, i {renamed} — zadanie zostaje na miejscu, dopóki ktoś nie zmieni mu nazwy"
+  skip_no_table: "{file} nie ma tabeli zamkniętych pozycji, do której dałoby się dopisać wiersz"
+  trigger_command: "na polecenie"
+  report_header: "Przebieg zamknięcia (commit {trigger}):"
+  report_entity: "  {scope}: {summary} → commit {sha}"
+  report_would: "  {scope} (na sucho): {summary}; cykliczne: {recurring}"
+  report_skipped: "  {scope}: pominięte — {reason}"
+  report_failed: "  {scope}: niezamknięte, wszystko przywrócone — {reason}"
+  report_failed_kept: "  {scope}: niezamknięte, przywrócone to, co trzymało wyłącznie tekst przebiegu; pliki zostawione w stanie, w jakim są (plików: {n}), bo ktoś inny pisał w nich (albo w pliku, który do nich należy), gdy commit trwał — zmiany przebiegu zostają w nich też: {files} — {reason}"
+  report_failed_partial: "  {scope}: niezamknięte i przywrócone tylko częściowo — {reason}; nadal różne od HEAD: {left}; gdy żadna inna sesja nie trzyma już blokady indeksu, napraw poleceniem: {repair}"
+  report_failed_kept_too: "  {scope}: ponadto pliki zostawione w stanie, w jakim są (plików: {n}), bo ktoś inny pisał w nich (albo w pliku, który do nich należy), gdy commit trwał — zmiany przebiegu zostają w nich też, a polecenie naprawy wyżej ich nie rusza: {files}"
+  report_successor_note: "  {scope}: następca — {note}"
+  report_ledger_failed: "  wpis w dzienniku zdarzeń niezapisany — {detail}"
+  ledger_what: "zadanie przeniesione do archiwum przez przebieg zamknięcia w commicie {sha}"
+  knowledge_prompt: "  Sprawdzenie wiedzy: zarchiwizowane — {tasks}. Jeśli niosą wiedzę dla warstwy wiedzy, załóż zadanie jej przeniesienia: {command}"
+  knowledge_command: "tools/py tools/tasks/close.py --schema tools/tasks/schema.yaml --config tools/tasks/close.yaml knowledge-task {sources} --why \"<jedno zdanie: jaka wiedza i gdzie jej dom>\""
+  knowledge_title: "Przenieść wiedzę z {ids} do warstwy wiedzy"
+  knowledge_slug: "przeniesc wiedze z {ids}"
+  knowledge_source: "przebieg zamknięcia — zarchiwizowane {ids} (sesja {session})"
+  knowledge_body: |
+    ## Kontekst
+
+    Założone przy archiwizacji starą drogą (`close.py knowledge-task`): agent ocenił, że te zamknięte zadania niosą wiedzę dla warstwy wiedzy pudełka.
+
+    {links}
+
+    **Dlaczego:** {why}
+
+    ## Definicja ukończenia
+
+    - [ ] Wiedza leży w swoim domu (`data/` encji albo działu, magazyn reguł, skill), a dom wskazuje zadanie źródłowe.
+  pending_none: "Nic nie czeka na zamknięcie."
+  pending_line: "- {name}: zadania zamknięte poza archiwum: {n}, najstarsze {days} d ({ids}); wiersze zamknięcia ponad próg: {surplus}"

@@ -1,0 +1,42 @@
+# Konfiguracja narzędzi obiegu z originem (counters.py, commit_refs.py) dla tego repozytorium.
+#
+# Ścieżki rejestrów i plików żyją tutaj, a nie w kodzie: skill sync-git przechodzi do szablonu razem z tools/sync-git/ (zadanie o narzędziach fundamentu), a szablon nie może nosić ścieżek tego repozytorium. Kod czyta plik podany w --config, domyślnie ten leżący obok skryptu.
+
+# Ścieżki, których narzędzia nie przepisują (wzorce fnmatch od korzenia repozytorium; `*` obejmuje też `/`). Wpis rejestru sesji wylicza skrypt z transkryptu i gita — agent go nie poprawia; dziennik zdarzeń sesji jest tylko do dopisywania — wpisu się nie poprawia, także gdy niesie numer sprzed rebase'u (07.10, tools/events/README.md); indeks rejestru zadań przelicza generator. Sekcje między znacznikami AUTO pomijane są zawsze.
+exclude:
+  - "sessions/*"
+  - "events/*"
+  - "registry/task-index.md"
+
+# Liczniki numerów nadawanych niezależnie na każdej stacji. Licznik to rejestr, który numer nadaje (wiersz `entry`), i forma odwołania do numeru w treści (`reference`).
+#
+#   entry        wiersz rejestru nadający numer; grupa `num` to numer, opcjonalna `key` — nazwa wpisu, która go identyfikuje niezależnie od numeru (bez niej tożsamością jest cały wiersz)
+#   reference    odwołanie w dowolnym pliku; przepisywana jest wyłącznie grupa `num`
+#   not_context  opcjonalnie: dopasowanie odrzucone, gdy tekst linii tuż przed nim pasuje do tego wzorca
+#   keyed        opcjonalnie: goła liczba (wiersz tabeli, pozycja listy) liczy się jako odwołanie tylko w linii, która niesie też klucz (`key`) wpisu o tym numerze — `| 25 |` w tabeli triażu korpusu to numer filmu
+#   drawn_entry, drawn_reference
+#                opcjonalnie, w parze: wiersz rejestru i odwołanie identyfikatora wylosowanego `<prefiks encji>-<litera>NNNN`; grupa `id` to cały identyfikator — on jest kluczem, a kolizja dostaje nowe losowanie w tym samym prefiksie (counters.py, nagłówek)
+#   per_file     opcjonalnie, true/false (domyślnie false): rejestrem jest folder `registry`, a wpisem każdy plik `*.md` pod nim, na dowolnej głębokości (także `_archive/`); `entry` czyta się tylko w nagłówku YAML pliku, a tożsamością wpisu jest nazwa pliku bez folderu, więc przeniesienie do archiwum po jednej stronie nie jest kolizją
+#   renumber     opcjonalnie: `sequence` (domyślnie) — nasze od pierwszego skolidowanego w górę dostają kolejne numery po największym zajętym; `draw` — ustępuje tylko skolidowany numer i dostaje nowe losowanie z 1000–9999, wolne w bazie i po obu stronach; przy `per_file` nasz plik z końcówką `-<numer>.md` dostaje końcówkę nowego numeru (`git mv`), a linki do starej nazwy — nową nazwę
+counters:
+  - name: decyzje
+    # Indeks serii — wszystkie decyzje repozytorium, generowany narzędziem decyzji (tools/decisions/config.yaml → series_register); od zadania o drodze decyzji Firmy i działów.
+    registry: registry/decisions/_index.md
+    entry: '^\|\s*D(?P<num>\d+)\s*\|'
+    reference: '\bD(?P<num>\d+)\b'
+    # Decyzja wylosowana pod prefiksem encji — nadaje ją repozytorium z `id_scheme: entity-random` w tools/decisions/config.yaml; przy `sequential` żadnej nie ma, a wzorce i tak czytają oba kształty.
+    drawn_entry: '^\|\s*(?P<id>[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-D\d{4})\s*\|'
+    drawn_reference: '(?<![\w-])(?P<id>[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-D\d{4})(?![\w-])'
+
+  - name: reguly-rejestru-decyzji
+    registry: registry/decisions/_index.md
+    entry: '^\|\s*R(?P<num>\d+)\s*\|'
+    reference: '\bR(?P<num>\d+)\b'
+
+  - name: sprawdzenia-lintera
+    registry: tools/context-lint/README.md
+    entry: '^\|\s*(?P<num>\d+)\s*\|\s*`(?P<key>[a-z0-9-]+)`'
+    reference: '#(?P<num>\d+)\b'
+    # Przynależność rozstrzyga git blame, nie słowo przed numerem: wymóg „check” przed numerem zgubił na danych z 29.09 sześć z 47 prawdziwych odwołań („błędami #26”, „wiersz #25 w README lintera”), a bez niego plan pokrył się z poprawkami w całości. Odrzucane są tylko formy, które numerem sprawdzenia być nie mogą: numer PR albo zgłoszenia, numer płyty w katalogu teł, kolor w atrybucie (`bg="#25…`). Sam cudzysłów nie wystarcza — docstring w lint.py zaczyna się od `"""#26`.
+    not_context: '(?i)(\bPR|\bpull request|\bissue|\bpłyt\w*|\bplyt\w*|=\s*["'']?)\s*$'
+    keyed: '^\s*(?:\|\s*)?(?P<num>\d+)(?:\s*\||\.\s)'

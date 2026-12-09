@@ -1,0 +1,402 @@
+#!/usr/bin/env bash
+# Post-commit hook. Three jobs, in this order:
+#
+#   1. bring the real index up to the commit for the paths the pre-commit hook staged by
+#      itself (below, down to the close pass);
+#   2. the close pass — what the closing ritual did by hand for the tasks a commit closed,
+#      done without a command (tools/tasks/close.py);
+#   3. the synchronisation with origin — attempted last, so it carries the close pass's commit
+#      too, and with it the events ledger the pre-commit hook staged. Attempted at every commit, detached, failing quietly
+#      — tools/sync-mechanical/README.md says what a run
+#      does, `sync_with_origin` below how the hook starts it.
+#
+# 1. The index — why it is needed. A commit that names its paths (`git commit -m msg --
+# <paths>`, the safe form when several sessions share one working tree and its index) runs the pre-commit hook
+# on a temporary index — HEAD plus the named paths — and afterwards updates the real index
+# with the named paths only. Whatever the hook staged on its own (here: the regenerated task
+# index and the AUTO sections of the status boards; any block a repository adds to the hook
+# alike) goes into the commit, but the real index keeps the version from before the commit.
+# `git status` then shows `D ` for a file the hook added, `MM` for one it changed and `AD`
+# for one it deleted — and the next commit without paths, anybody's, commits that old
+# version back: it reverts the board the commit has just brought up to date.
+#
+# The pre-commit hook cannot fix it itself: during a partial commit git holds the lock on
+# the real index (`index.lock`) until the commit is written, so a `git add` into it fails.
+# This hook runs after the lock is released.
+#
+# How. The pre-commit hook records two index trees, before and after its blocks
+# (`pre-commit-trees` in the git directory of the worktree). Their difference is exactly
+# what the hook staged. For each such path this hook compares the real index with the two
+# versions:
+#   - equal to the committed version  → nothing to do (a commit without paths, or `-a`);
+#   - equal to the version from before → the stale state above: reset it to HEAD;
+#   - absent, the file on the disk     → the same trace, left by an earlier commit whose
+#                                         alignment did not happen (`D ` and `??`): reset it
+#                                         to HEAD. That loses nothing — the disk keeps its
+#                                         file — while left so, the next commit without paths
+#                                         would delete the file from the repository;
+#   - anything else                    → somebody staged a third version on purpose: left
+#                                         alone, and said so. Absent from the index and the
+#                                         disk alike is one — what `git rm` leaves.
+# An alignment can fail to happen (a lock, a record dropped below), and the comparison above works
+# only for an index one commit behind: two behind reads as a third version on every later commit,
+# and no commit visits a path whose session has ended. So before it every commit makes up what
+# was missed, for any path: a staged version this path already had in a commit, with HEAD's
+# content on the disk, goes back to HEAD (`make_up_missed_alignments`; 14 files stood like this on
+# 6.11.2026, 684 lines of history away from being put back by a plain commit).
+# A record whose "after" tree is not the tree of HEAD belongs to some other commit (one
+# that was aborted after its pre-commit hook ran) and is dropped unread. The hook never
+# fails: the commit is already made, and a stale index is reported, not fatal.
+#
+# 2. The close pass. For every entity the commit touched it opens the successor of a
+# recurring task that was closed, moves the tasks with `status: done` into the archive,
+# repoints the links the move broke, writes the board's closed row and ages the oldest
+# closed rows into the status archive — and commits exactly those paths, in a commit of its
+# own. That commit runs this hook again; the pass recognises its own commit (CLOSE_PASS_ACTIVE)
+# and stands down. A file with uncommitted changes is never touched, nothing is pushed, and
+# a pass that cannot finish puts back what it wrote. It runs after part 1, because its commit
+# must start from an index that matches HEAD.
+#
+# The code. Every script this hook runs is the code of the commit it runs for — HEAD — never
+# the shared working tree's: another session's uncommitted change to the close pass would
+# otherwise change what the pass commits on top of somebody else's commit, the way such a change
+# to the task generator once rewrote another session's commit in the pre-commit hook. The hook asks once whether the code on the disk is what HEAD holds; when it is,
+# the code runs from the disk, and when it is not — a file changed, staged, deleted or untracked
+# among the code — the code is read out of HEAD into a directory of its own and runs from there
+# (`code_ready`, `code_path`, the same pair the pre-commit hook offers, with HEAD in place of the
+# index). The scripts are handed the real repository root. Run as the hook, this file itself
+# runs as HEAD holds it. The synchronisation is the exception: it cannot run from a copy, and
+# stands down instead (`sync_with_origin` says why).
+#
+# Two ways to run this file.
+#
+# As the hook itself, through the starter `tools/hooks/install.sh` writes: the three jobs, in order.
+#
+# Sourced. A repository that runs parts of its own after these keeps them in a post-commit hook
+# of its own and sources this file, as it does the pre-commit hook. Sourced, this file only
+# defines; what a caller may rely on:
+#
+#   foundation_post_commit  jobs 1 and 2, in order. Never fails.
+#   sync_with_origin        job 3. Call it last, after the caller's own parts, so it carries what
+#                           they commit too. Never fails.
+#   code_ready <what>       call it in a part before it runs a script: true when the code is ready
+#                           to run as HEAD holds it; false — with a warning naming <what> the part
+#                           leaves undone — when it cannot be read out of HEAD.
+#   code_path <path>        the file to run in place of <path>: the copy read out of HEAD when the
+#                           code on the disk differs from it, <path> itself otherwise, and for
+#                           anything HEAD does not hold. The copy is removed when the hook exits.
+#   pc_python <entry>       call it in a part before it starts a script through the entry point
+#                           <entry> (tools/py): the interpreter is asked for once per hook and
+#                           handed down to the entry point, which then skips its own probe.
+#                           Never fails; without an answer the entry point asks for itself.
+#
+# Read when set by a calling hook (as in tools/hooks/pre-commit — each names something only
+# the calling repository knows):
+#
+#   HOOK_FOUNDATION_DIR   the directory holding the foundation's tools/ (default: the root)
+#   HOOK_TASKS_SCHEMA     the task contract (default: the tool's own)
+#   HOOK_CLOSE_CONFIG     the close pass's settings (default: the tool's own)
+#   HOOK_CODE_PATHS       the caller's own code — files and directories its parts run scripts
+#                         from, separated by spaces (default: none). The foundation's tools/,
+#                         the task contract and the close pass's settings count always.
+#
+# A path may be absolute or relative to the root.
+#
+# Installation: `bash tools/hooks/install.sh`, together with the pre-commit hook.
+
+set -uo pipefail
+
+PC_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+
+# Run as the hook itself, this file runs as HEAD holds it: a version changed on the disk and not
+# committed is somebody's work in progress, and this commit is not theirs. It is read out of HEAD
+# and run from there, once — the variable holds the process that handed over, so a hook a commit
+# inside this one runs (the close pass's) decides for itself. A file HEAD does not hold runs from
+# the disk; one that cannot be read out steps aside, saying what is left undone.
+if [[ "${BASH_SOURCE[0]}" == "${0}" && -n "$PC_ROOT" && "${POST_COMMIT_HANDED_OVER:-}" != "$$" ]]; then
+  export POST_COMMIT_HANDED_OVER="$$"
+  unset POST_COMMIT_SELF_HELD
+  pc_self="${0#"$PC_ROOT"/}"
+  if [[ "$pc_self" != /* && "$pc_self" != [A-Za-z]:* ]] \
+      && git cat-file -e "HEAD:$pc_self" 2>/dev/null \
+      && [[ -n "$(git status --porcelain --no-renames --untracked-files=all -- "$pc_self" 2>/dev/null)" ]]; then
+    pc_held="$(mktemp -d 2>/dev/null || true)"
+    if [[ -z "$pc_held" ]] || ! git show "HEAD:$pc_self" >"$pc_held/post-commit" 2>/dev/null; then
+      [[ -n "$pc_held" ]] && rm -rf -- "$pc_held"
+      echo "⚠ Post-commit: could not read this hook out of HEAD — the index was not brought up to the commit and the close pass did not run; run them by hand (tools/hooks/post-commit says how)" >&2
+      exit 0
+    fi
+    export POST_COMMIT_SELF_HELD="$pc_held"
+    exec bash "$pc_held/post-commit" "$@"
+  fi
+fi
+
+: "${HOOK_FOUNDATION_DIR:=$PC_ROOT}"
+: "${HOOK_TASKS_SCHEMA:=}"
+: "${HOOK_CLOSE_CONFIG:=}"
+: "${HOOK_CODE_PATHS:=}"
+
+# The path of a file relative to the repository root, or nothing for one outside it.
+pc_repo_path() {
+  case "$1" in
+    "$PC_ROOT"/*) printf '%s\n' "${1#"$PC_ROOT"/}" ;;
+    /* | [A-Za-z]:[/\\]*) ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
+# Where the code comes from in this run: `disk` — the code on the disk is what HEAD holds;
+# `held` — it differs, and it was read out of HEAD into CODE_HELD; `failed` — it differs and could
+# not be read out. Decided once, at the first part that asks: a part that commits (the close pass,
+# a caller's own) commits data, never code, so what HEAD holds of the code does not change.
+CODE_STATE=""
+CODE_HELD=""
+
+release_code() {
+  if [[ -n "$CODE_HELD" ]]; then rm -rf -- "$CODE_HELD"; fi
+  CODE_HELD=""
+  if [[ -n "${POST_COMMIT_SELF_HELD:-}" && "${POST_COMMIT_HANDED_OVER:-}" == "$$" ]]; then
+    rm -rf -- "$POST_COMMIT_SELF_HELD" 2>/dev/null || true
+  fi
+}
+trap release_code EXIT
+
+code_ready() {
+  if [[ -z "$CODE_STATE" ]]; then
+    CODE_STATE=failed
+    local p rel paths=()
+    for p in "$HOOK_FOUNDATION_DIR/tools" ${HOOK_TASKS_SCHEMA:+"$HOOK_TASKS_SCHEMA"} \
+             ${HOOK_CLOSE_CONFIG:+"$HOOK_CLOSE_CONFIG"} $HOOK_CODE_PATHS; do
+      rel="$(pc_repo_path "$p")"
+      [[ -n "$rel" ]] && paths+=("$rel")
+    done
+    local tree="" held=()
+    if [[ ${#paths[@]} -eq 0 ]]; then
+      CODE_STATE=disk
+    # Anything `git status` names among the code differs from HEAD: a change not staged, one
+    # staged and not committed, a file deleted from the disk, an untracked file.
+    elif [[ -z "$(git status --porcelain --no-renames --untracked-files=all -- "${paths[@]}" 2>/dev/null || echo failed)" ]]; then
+      CODE_STATE=disk
+    elif tree="$(git rev-parse -q --verify 'HEAD^{tree}' 2>/dev/null)"; then
+      for rel in "${paths[@]}"; do
+        if git cat-file -e "$tree:$rel" 2>/dev/null; then held+=("$rel"); fi
+      done
+      if [[ ${#held[@]} -eq 0 ]]; then
+        CODE_STATE=disk         # HEAD holds none of it: there is nothing else to run
+      else
+        CODE_HELD="$(mktemp -d 2>/dev/null || true)"
+        if [[ -n "$CODE_HELD" ]] \
+            && git archive --format=tar "$tree" -- "${held[@]}" | tar -xf - -C "$CODE_HELD"; then
+          CODE_STATE=held
+          # Code HEAD does not hold at all runs from the disk, as there is nothing else to run;
+          # it goes into the copy whole, so that scripts which load their neighbours find it.
+          for rel in "${paths[@]}"; do
+            if ! git cat-file -e "$tree:$rel" 2>/dev/null && [[ -e "$PC_ROOT/$rel" ]]; then
+              mkdir -p "$CODE_HELD/$(dirname -- "$rel")" \
+                && cp -R -- "$PC_ROOT/$rel" "$CODE_HELD/$rel" 2>/dev/null || true
+            fi
+          done
+        elif [[ -n "$CODE_HELD" ]]; then
+          rm -rf -- "$CODE_HELD"
+          CODE_HELD=""
+        fi
+      fi
+    fi
+  fi
+  [[ "$CODE_STATE" != failed ]] && return 0
+  # Never back to the disk: that would be the very failure this guards against, only rarer.
+  echo "⚠ Post-commit: could not read the code of this commit out of HEAD — $1" >&2
+  return 1
+}
+
+code_path() {
+  local rel=""
+  if [[ "$CODE_STATE" == held ]]; then rel="$(pc_repo_path "$1")"; fi
+  if [[ -n "$rel" && -e "$CODE_HELD/$rel" ]]; then
+    printf '%s\n' "$CODE_HELD/$rel"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
+# The interpreter, asked for once for the whole hook and handed down to the entry point tools/py,
+# as the pre-commit hook does (`have_python` there): every start through tools/py otherwise probes
+# for an interpreter on its own, a fifth of a second each on Windows, and this hook and its caller
+# start five scripts and more per commit (task example-department-8775, cut 6 after the commit). The
+# answer is exported for this very entry point — tools/py takes it only when it is started under
+# the same name and with the same PYTHONPATH — so the scripts started from here, and the hook of
+# a commit one of them makes, find it too. Asked once per entry point; an answer already handed
+# down for it is taken as it is. Never fails: without an answer tools/py asks for itself.
+PC_PYTHON_FOR=""
+pc_python() {
+  local py="$1" answer="" cmd="" path=""
+  [[ -n "$py" && "$PC_PYTHON_FOR" != "$py" ]] || return 0
+  PC_PYTHON_FOR="$py"
+  if [[ "${TOOLS_PY_FOR:-}" == "$py" && "${TOOLS_PY_BASE-}" == "${PYTHONPATH-}" ]]; then
+    case "${TOOLS_PY_CMD:-}" in python3 | python | "py -3") return 0 ;; esac
+  fi
+  if answer="$("$py" --resolve </dev/null 2>/dev/null)"; then
+    { IFS= read -r cmd; IFS= read -r path; } <<<"$answer" || true
+    cmd="${cmd%$'\r'}" path="${path%$'\r'}"
+  fi
+  case "$cmd" in
+    python3 | python | "py -3")
+      TOOLS_PY_CMD="$cmd" TOOLS_PY_PATH="$path" TOOLS_PY_FOR="$py" TOOLS_PY_BASE="${PYTHONPATH-}"
+      export TOOLS_PY_CMD TOOLS_PY_PATH TOOLS_PY_FOR TOOLS_PY_BASE
+      ;;
+  esac
+  return 0
+}
+
+close_pass() {
+  [[ -n "${CLOSE_PASS_ACTIVE:-}" || -n "${CLOSE_PASS_OFF:-}" ]] && return 0
+  [[ -n "$PC_ROOT" ]] || return 0
+  local root="$PC_ROOT" py script
+  script="$HOOK_FOUNDATION_DIR/tools/tasks/close.py"
+  [[ -f "$script" ]] || return 0
+  py="$root/tools/py"
+  [[ -f "$py" ]] || py="$HOOK_FOUNDATION_DIR/tools/py"
+  [[ -f "$py" ]] || return 0
+  code_ready "the close pass did not run; run it by hand: tools/tasks/close.py pending" || return 0
+  pc_python "$py"
+  local args=(--root "$root")
+  [[ -n "$HOOK_TASKS_SCHEMA" ]] && args+=(--schema "$(code_path "$HOOK_TASKS_SCHEMA")")
+  [[ -n "$HOOK_CLOSE_CONFIG" ]] && args+=(--config "$(code_path "$HOOK_CLOSE_CONFIG")")
+  sh "$py" "$(code_path "$script")" "${args[@]}" commit || true
+}
+
+make_up_missed_alignments() {
+  # What an alignment that did not happen leaves: a staged change whose version this path already
+  # had in a commit, while the file on the disk is what HEAD holds. Nobody's work — somebody's
+  # staged change is on the disk or was never committed — and the reset loses nothing, since
+  # that version stays in the history. Only a change of a file HEAD has: `D ` beside `??` may be a
+  # `git rm --cached` on purpose. A reset that fails is not reported: the next commit makes it
+  # again. Not during an operation that keeps its work in the index.
+  local gitdir marker path head_sha disk_sha entry index_sha history stale=()
+  gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null)" || return 0
+  for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
+    [[ -e "$gitdir/$marker" ]] && return 0
+  done
+  while IFS= read -r -d '' path; do
+    [[ -f "$PC_ROOT/$path" ]] || continue
+    head_sha="$(git rev-parse -q --verify "HEAD:$path" 2>/dev/null)" || continue
+    disk_sha="$(git hash-object --path="$path" -- "$PC_ROOT/$path" 2>/dev/null)" || continue
+    [[ "$disk_sha" == "$head_sha" ]] || continue
+    entry="$(git --literal-pathspecs ls-files -s -- "$path" 2>/dev/null)"
+    read -r _ index_sha _ <<<"$entry"
+    [[ -n "$index_sha" ]] || continue
+    history="$(git --literal-pathspecs log -n 500 --format= --raw --no-abbrev --no-renames HEAD -- "$path" 2>/dev/null)"
+    [[ "$history" == *" $index_sha "* ]] && stale+=("$path")
+  done < <(git diff-index --cached --name-only --no-renames --diff-filter=M -z HEAD -- 2>/dev/null)
+  if [[ ${#stale[@]} -gt 0 ]]; then
+    git --literal-pathspecs reset -q HEAD -- "${stale[@]}" >/dev/null 2>&1 || true
+  fi
+}
+
+bring_index_up() {
+  make_up_missed_alignments
+  local record tree_before="" tree_after="" head_tree
+  record="$(git rev-parse --git-path pre-commit-trees 2>/dev/null)" || return 0
+  [[ -f "$record" ]] || return 0
+  read -r tree_before tree_after <"$record" || true
+  tree_after="${tree_after%$'\r'}"
+  rm -f "$record"
+  [[ -n "$tree_before" && -n "$tree_after" ]] || return 0
+
+  head_tree="$(git rev-parse -q --verify 'HEAD^{tree}' 2>/dev/null)" || return 0
+  [[ "$head_tree" == "$tree_after" ]] || return 0
+
+  local stale=() left=() meta path mode_before mode_after sha_before sha_after
+  local before after entry current index_mode index_sha
+  while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
+    # Raw diff: ":<mode before> <mode after> <sha before> <sha after> <status>", then the path.
+    read -r mode_before mode_after sha_before sha_after _ <<<"${meta#:}"
+    before="$mode_before $sha_before"; [[ "$mode_before" == 000000 ]] && before="absent"
+    after="$mode_after $sha_after";    [[ "$mode_after" == 000000 ]] && after="absent"
+
+    entry="$(git --literal-pathspecs ls-files -s -- "$path" 2>/dev/null)"
+    if [[ -z "$entry" ]]; then
+      current="absent"
+    else
+      read -r index_mode index_sha _ <<<"$entry"
+      current="$index_mode $index_sha"
+    fi
+
+    if [[ "$current" == "$after" ]]; then
+      continue
+    elif [[ "$current" == "$before" ]]; then
+      stale+=("$path")
+    # Absent while the commit holds the file (equal to "after" was the first case) and the disk
+    # has it: the same trace, left by an earlier commit whose alignment did not happen.
+    elif [[ "$current" == "absent" ]] && [[ -e "$PC_ROOT/$path" || -L "$PC_ROOT/$path" ]]; then
+      stale+=("$path")
+    else
+      left+=("$path")
+    fi
+  done < <(git diff-tree -r --no-renames --raw -z "$tree_before" "$tree_after" 2>/dev/null)
+
+  if [[ ${#stale[@]} -gt 0 ]]; then
+    if ! git --literal-pathspecs reset -q HEAD -- "${stale[@]}" >/dev/null 2>&1; then
+      {
+        echo "⚠ Post-commit: the index was not brought up to the commit for files the pre-commit hook staged:"
+        printf '  - %s\n' "${stale[@]}"
+        echo "  Do it by hand: git reset -q HEAD -- <file>"
+      } >&2
+    fi
+  fi
+
+  if [[ ${#left[@]} -gt 0 ]]; then
+    {
+      echo "⚠ Post-commit: the pre-commit hook staged these files, but the index holds a third version of them — left as it is:"
+      printf '  - %s\n' "${left[@]}"
+    } >&2
+  fi
+}
+
+sync_with_origin() {
+  # 3. The synchronisation with origin (tools/sync-mechanical/sync.py `hook`). The script decides
+  # in a few git calls whether a run makes sense for this commit — not in a linked worktree, not on
+  # a commit a rebase replays, not with SYNC_MECHANICAL_OFF set — and starts it in a detached
+  # process, so the commit is not held for the tens of seconds a merge and a push take.
+  # The commit the close pass makes runs this hook too; it leaves the synchronisation to the commit
+  # that started the pass, which attempts it once, for the tree the pass left.
+  # A detached run outlives this hook and any copy read out of HEAD, so it cannot run from one: it
+  # stands down, in one sentence, whenever its code on the disk differs from HEAD — its own
+  # directory and the entry point here; the scripts its configuration names sync.py checks itself.
+  # A run that pushes with code nobody committed is the one failure here that leaves the station;
+  # the next commit made with the code in step attempts it again.
+  [[ -n "${CLOSE_PASS_ACTIVE:-}" ]] && return 0
+  [[ -n "$PC_ROOT" ]] || return 0
+  local root="$PC_ROOT" py script rel code=()
+  script="$HOOK_FOUNDATION_DIR/tools/sync-mechanical/sync.py"
+  [[ -f "$script" ]] || return 0
+  py="$root/tools/py"
+  [[ -f "$py" ]] || py="$HOOK_FOUNDATION_DIR/tools/py"
+  [[ -x "$py" ]] || return 0
+  for rel in "$(pc_repo_path "$HOOK_FOUNDATION_DIR/tools/sync-mechanical")" "$(pc_repo_path "$py")"; do
+    [[ -n "$rel" ]] && code+=("$rel")
+  done
+  if [[ ${#code[@]} -gt 0 \
+        && -n "$(git status --porcelain --no-renames --untracked-files=all -- "${code[@]}" 2>/dev/null)" ]]; then
+    # Said only where a run could start at all: in the main working tree (a linked one has a
+    # `.git` file, not a directory), with the switch not set.
+    if [[ -z "${SYNC_MECHANICAL_OFF:-}" && -d "$root/.git" ]]; then
+      echo "Synchronizacja z originem pominięta: jej kod na dysku różni się od ostatniego commita (czyjaś praca w toku w tools/sync-mechanical albo w tools/py) — przebieg ruszy przy następnym commicie z kodem zgodnym z commitem." >&2
+    fi
+    return 0
+  fi
+  pc_python "$py"
+  "$py" "$script" hook >/dev/null || true
+}
+
+foundation_post_commit() {
+  bring_index_up
+  close_pass
+}
+
+# Run as the hook itself; sourced, the caller makes the calls where its own parts allow.
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  foundation_post_commit
+  sync_with_origin
+  exit 0
+fi

@@ -1,0 +1,135 @@
+# Kontrakt rejestru zadań tego repozytorium — konfiguracja startowa z tools/_client/, na liście `keep` aktualizacji z szablonu (tools/template-update/config.yaml), więc aktualizacja go nie nadpisuje.
+#
+# Czytają go generator rejestru (tools/tasks/regen.py, który odmawia indeksowania zadania łamiącego kontrakt) i linter (sprawdzenia #10–#12, #14), a oba oceniają nagłówek tym samym kodem, tools/tasks/task_header.py. Żaden nie trzyma własnej kopii — ani wartości, ani reguł.
+#
+# Wartości startowe są neutralne: właściciele `alice`, `bob` i wspólny `shared`. Prawdziwe wpisuje krok konfiguracji (skill `sa-onboarding-setup`). Identyfikatory nadaje się w kształcie `entity-random` (niżej) — o prefiks serii repozytorium krok konfiguracji nie pyta; dopóki Firma nie ma prefiksu (`prefix` w `company/company.yaml`), linter (sprawdzenie #15) i onboarding (`org-id-prefix`) zgłaszają brak. Opis modelu zadania: FOUNDATION.md → „Task Registry”.
+
+required_fields: [id, title, owner, status, priority, created]
+optional_fields: [start, due, blocked_by, group, source, closed, repeat, creator, executor]
+
+# `creator` — kto założył zadanie, gdy założył je system, a nie człowiek. Zadanie założone przez człowieka albo przez agenta na jego polecenie pola nie ma; `source` mówi, skąd wziął się materiał (plik, spotkanie). Wartości nie sprawdza ani generator, ani linter.
+
+# `repeat` — kadencja zadania cyklicznego (`monthly`, `quarterly`, `yearly`). Nie czyta go żaden harmonogram: niesie informację, że po domknięciu należy się następne wystąpienie, a rytuał domknięcia sesji tworzy je sam, bez pytania, w kroku archiwizacji — narzędziem `tools/tasks/successor.py`. Wartości nie sprawdza ani generator, ani linter — kontrakt wymienia nazwy pól, nie ich słowniki — więc literówkę w kadencji łapie dopiero to narzędzie, przy domknięciu.
+
+# Jak powstaje identyfikator nowego zadania. `entity-random`: `<prefiks encji>-NNNN` — NNNN to liczba z 1000–9999 losowana, dopóki żadne zadanie (żywe ani w archiwum, w katalogu roboczym ani na `origin/<gałąź główna>` po ostatnim pobraniu) jej nie ma; prefiks to prefiks encji, w której zadanie się rodzi: Firmy — `prefix` z `company/company.yaml` (np. `org-4821`), działu — `number_prefix` z jego `box.yaml`, a gdy go nie ma, `prefix` (np. `sales-1307` w pudełku sprzedaży), projektu i kolekcji — prefiks ich działu. Bez kolejnej serii nie ma czego rezerwować pushem i nie ma zderzeń między stacjami, a wydanie może przywieźć zadania startowe bez kolizji z numerami klienta; rzadką kolizję przenumerowuje synchronizacja nowym losowaniem w tym samym prefiksie. Identyfikator nadaje się raz i nigdy nie zmienia — ani przy zmianie tytułu, ani przy `git mv`, ani przy przenosinach do innej encji (prefiks mówi, gdzie zadanie się urodziło), ani przy archiwizacji. Druga wartość, `sequential` (także brak klucza): `<id_prefix>-<liczba>`, kolejny numer jednej serii repozytorium. Narzędzia czytają oba kształty zawsze.
+id_scheme: entity-random
+
+# Prefiks serii `sequential`. W `entity-random` nie nadaje się pod nim nowych numerów; zostaje, bo czytają go narzędzia, które jeszcze go wymagają, a identyfikator `REPO-<liczba>` byłby nadal ważny.
+id_prefix: REPO
+
+# Prefiks zadań rejestru bez encji (`registry_path`) — używany tylko wtedy, gdy rejestr przyjmuje zadania (`registry_takes_tasks`); tu nie przyjmuje, więc to zapas na zmianę tej decyzji.
+foundation_prefix: sa
+
+# Pole nagłówka, które grupuje zadania ponad encjami (epiki, pakiety prac).
+group_field: group
+
+# Po jednym identyfikatorze na osobę, która ma zadania; `shared` to właściciel zadań wspólnych.
+owners: [alice, bob, shared]
+statuses: [todo, open, blocked, done]
+priorities: [urgent, high, normal, low]
+
+# Wartości pola `executor` — systemu, któremu właściciel oddał wykonanie zadania. Właściciel zostaje osobą z `owners`, bo odpowiada za wynik; raport `/today` i tablica encji pokazują zadanie jak każde inne zadanie tej osoby, a indeks zadań dopisuje wykonawcę za tytułem (`labels.index_executor_mark`). Wykonawca, który potrzebuje osoby, czyści pole i pisze pytanie w treści zadania — bez nowego stanu. Wartość spoza listy jest błędem generatora i lintera; pusta lista nie dopuszcza żadnej. Na starcie pusta: pudełko, które wykonuje zadania, dopisuje tu swoją nazwę, gdy się je instaluje. Zadania wykonawcy: `tools/py tools/tasks/index_query.py --executor <nazwa>`.
+executors: []
+
+# Jak identyfikator właściciela wygląda w treści generowanej. Opcjonalne: identyfikator bez wpisu jest wypisywany tak, jak jest zapisany. Leży w kontrakcie, nie w generatorze, więc generator nie niesie nazwisk osób, które go używają.
+owner_labels:
+  alice: Alice
+  bob: Bob
+  shared: shared
+
+# Czyj raport `/today` buduje bez podanego właściciela — na stacji, której plik stacji (`CLAUDE.local.md`, linia `person:`) nikogo nie nazywa.
+default_owner: alice
+
+# Właściciel zadań wspólnych: pokazują się w raporcie każdej osoby, nie tylko jednej. Musi być jedną z wartości `owners`.
+shared_owner: shared
+
+# Stany, które trzymają zadanie na listach otwartych (indeks, sekcja AUTO tablicy, raport).
+live_statuses: [todo, open, blocked]
+
+# Pola, których nie może mieć nagłówek zadania, z powodem pokazywanym osobie.
+forbidden_fields:
+  sprint: okres, w którym zadanie jest bieżące, żyje w polach `start` i `due`
+  entity: encja wynika ze ścieżki pliku
+
+# Układ katalogów.
+# Plik indeksu zadań — generowany (`tools/tasks/regen.py`), z tablicą `ID → ścieżka`, którą czytają skrypty i sesje w innych repozytoriach. Leży w `registry/` obok innych rejestrów fundamentu.
+index_path: registry/task-index.md
+# Ścieżka, w której zadanie jest błędem, nie katalog z zadaniami (patrz `registry_takes_tasks` niżej).
+registry_path: registry/tasks
+entity_dir_name: tasks
+archive_dir: _archive
+
+# Czy rejestr bez encji (`registry_path`) przyjmuje NOWE zadania — nie. Fundament nie prowadzi zadań: zadanie człowieka ma dom w najwęższej encji — projekcie, dziale — a gdy żadna nie pasuje, w Firmie (`company/tasks/`). Klucz działa jako zakaz: rezerwacja numeru (`tools/task-reserve/`) odmawia pliku zadania w tej ścieżce, linter zgłasza taki plik (sprawdzenie zewnętrzne `registry-closed`, `tools/tasks/registry_closed.py`).
+registry_takes_tasks: false
+
+# Płaskie korzenie zakresów, względem korzenia repozytorium: każdy folder wprost pod jednym z nich jest encją. Puste — encje leżą w działach niżej.
+entity_roots: []
+
+# Działy. Kontrakt mówi tylko, gdzie szukać działów i po czym je poznać; resztę mówi plik-znacznik działu (`box.yaml`):
+#   - dział to folder bezpośrednio w jednym z `roots`, w którym leży znacznik — sam jest encją;
+#   - projekty działu leżą zawsze w `<dział>/projects/<PROJEKT>/`, jednakowo w każdym dziale, więc znacznik ich nie wymienia (foldery są listą projektów);
+#   - kolekcje encji (np. `customers/`, `prospects/`) deklaruje znacznik działu, razem z kształtem jednej encji (folder albo plik).
+# Dział nie trzyma działów, a projekt projektów: dział → projekt to całe zagnieżdżenie. Czytają to generator, raport dzienny, linter i graf — przez jeden moduł, tools/tasks/layout.py.
+departments:
+  roots:
+    - departments
+  marker: box.yaml
+  projects_dir: projects
+
+# Firma — jedna encja w jednym stałym miejscu: folder `company/` w korzeniu ma własne `status.md`, `catalog.md` i `tasks/` jak każda encja, ale nie jest dzieckiem żadnego kontenera, więc nie ma wiersza w żadnym `_index.md`. Zadanie bez innego domu idzie do Firmy.
+company: company
+
+# Text the generator writes INTO the files — section headings, table headers, empty states. It lives here, not in the generator, because the generator is template code that also serves repositories writing in another language; setup asks which language the boards are in and rewrites only the values (skill `sa-onboarding-setup`, step 1). Console messages are in English in the code: they leave no trace in the repository.
+labels:
+  index_heading: "Live tasks"
+  index_table_header: "| ID | Entity | Task | Owner | State | Priority | Start | Due |"
+  index_table_divider: "|---|---|---|---|:---:|---|---|---|"
+  index_empty: "No live tasks."
+  # ⚪ (`todo`) tasks with neither `start` nor `due` get no row in the "Live tasks" table: nobody picked them up, and their rows would weigh most in the index. They have a row in the `ID → path` table below; `tools/py tools/tasks/index_query.py --undated` lists them. Without this label the table holds every live task.
+  index_undated_line: "> ⚪ (`todo`) tasks with neither `start` nor `due` have no row in this table: {count}. They are in the `ID → path` table below; list: `tools/py tools/tasks/index_query.py --undated`."
+  # Text after the title link in the row of a task with an `executor` (see `executors` above) — in the same cell, because the Owner column stays the owner's label and the number of columns does not change. Without the label the index does not show the executor. Placeholder: {executor}; no `|` and no `](`.
+  index_executor_mark: "· executor: {executor}"
+  # No "Groups" and no "Closed, awaiting archiving" section in the index: the group is in each task's header, and the footer counts the closed ones. The agent reads tasks through a filter: `tools/py tools/tasks/index_query.py --group <group>`; the closed ones: `tools/py tools/tasks/index_query.py --status done`. The labels `groups_heading`, `group_line_due`, `archive_heading` and `archive_line_closed` turn the sections back on — all of them together.
+  status_heading: "## Tasks"
+  status_table_header: "| ID | State | Task | Owner | Start | Due |"
+  status_table_divider: "|---|:---:|---|---|---|---|"
+  status_empty: "No open tasks."
+  # The line under an entity board's table. Only tasks in progress (`open`) and blocked (`blocked`) get a full row: the board is read in full on every entry into the entity, so a row for every task anybody wrote down would raise the cost of every read; `todo` tasks are only counted. No address of the task view here: it is a loopback address, dead on every other machine. Placeholder: {count}
+  status_rest_line: "> ⚪ (`todo`) tasks with no row on this board: {count}. Every task of the entity is in the task view (`tools/py tools/tasks/serve.py --schema tools/tasks/schema.yaml`); what is current or overdue, in the `/today` report."
+  # The table a session working in another repository reads to turn an id it was handed into a file. Paths are relative to the repository root with POSIX separators, because the reader is not necessarily on the same system.
+  id_map_heading: "ID → path"
+  id_map_table_header: "| ID | Path |"
+  id_map_table_divider: "|---|---|"
+  id_map_empty: "No live tasks to resolve."
+  # Footer of the generated index. Placeholders: {live} {done} {date}
+  index_footer: "> {live} live, {done} to archive · generated {date}"
+
+# Text of the `/today` report. A separate block because the report is ephemeral — never committed, never sent to anyone — but a person reads it every day, so its language matters as much as the boards'.
+report_labels:
+  title: "Task report — {who}"
+  subtitle: "> **{date}** · generated on demand"
+  everyone: "everyone"
+  overdue_heading: "Overdue"
+  overdue_empty: "Nothing past due."
+  today_heading: "Due today"
+  today_empty: "Nothing due today."
+  inplay_heading: "In play, no due date"
+  inplay_empty: "Nothing is in play."
+  blocked_heading: "Blocked on an outside party"
+  blocked_empty: "Nothing is waiting on an outside party."
+  blocked_waiting_on: "waiting on"
+  blocked_unnamed: "party not named"
+  # A task with `status: blocked`. The section reads two sources — hand-written 🔴 rows and task files — because a task waiting on somebody appears in the report nowhere else: it is excluded from the two current sections by definition.
+  blocked_task_line: "- **{entity}** · `{id}` {title} — {waiting_on}: {who}"
+  # Tasks a session working in another repository has written to. They lie in the working directory uncommitted, so without this section they would stay invisible until somebody happened to run `git status`.
+  external_heading: "Touched from outside"
+  external_empty: "Nothing changed from outside."
+  external_line: "- `{id}` **{title}** — {status}"
+  silence_heading: "Quiet (>{days} days)"
+  silence_empty: "Every entity moved within the threshold."
+  silence_line: "- **{name}** — last commit {age} days ago"
+  task_due: "due {due}"
+  task_no_due: "no due date"
+  task_start: "start {start}"
+  footer: "> Generated {stamp} from the working directory."
+  written_to: "[+] also written to {path}"

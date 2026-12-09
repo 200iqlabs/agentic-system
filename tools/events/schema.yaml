@@ -1,0 +1,350 @@
+# Events ledger contract — the envelope, the closed vocabulary of types, the body of each.
+#
+# Read by tools/events/ledger.py, which every script in this directory goes through
+# (append, validate, project, chain). The schema language is a subset of JSON Schema,
+# implemented in tools/common/minischema.py, so the file stays readable by a full
+# validator. Prose description: tools/events/README.md.
+#
+# The vocabulary is closed: a new type is a change of this contract, made on purpose, never a write that
+# invents one.
+
+schema_version: 1
+
+# The stream files live under this directory, relative to the repository root:
+# <events_dir>/YYYY/MM/<stream id>.jsonl, the folder taken from the stream's start (UTC).
+events_dir: events
+
+# Types that describe an act with an effect outside the repository. They may carry
+# `faza`: `zamiar` (the intent, written before the act) or `wynik` (the result, written
+# after it, pointing back at its intent with `zamiar`). An entry of these types with no
+# `faza` is a plain record of an act, as in the 17.09 examples.
+act_types: [zapis_do_systemu_rekordu, dostawa, zmiana_skilla, zmiana_doktryny]
+
+# Types whose `stacja` append.py fills with the name of the station writing the entry, from the
+# `station:` line of its identity file, when the entry does not carry it. Each of them
+# declares `stacja` in its body.
+station_filled: [przebieg_synchronizacji, przyjecie]
+
+# The one kind of material whose original a settlement (`rozliczenie_przyjecia`) may delete although its intake duplicates nothing — a technical copy: a backup or temporary file of an editor. Any other `los: usuniety` needs an intake carrying `duplikat_ref`, or a settlement naming the file kept in the repository it duplicates (`duplikat_pliku`). The id is a row of the inbox tool's kind list (tools/inbox/config.yaml), which reads it from here and refuses a list that would delete any other kind — so the rule that originals are kept has its home in the ledger's contract, not in a list that is itself a transitional home.
+technical_copy_kind: technical-copy
+
+$defs:
+  id:
+    type: string
+    pattern: '^EV-\d{8}T\d{6}\.\d{3}Z-[a-z][a-z0-9-]{0,35}$'
+  ids:
+    type: array
+    minItems: 1
+    uniqueItems: true
+    items: {$ref: '#/$defs/id'}
+  # Free text is short and single-line on purpose: the ledger names what happened and
+  # points at it; the content of a message or a conversation never goes here.
+  text:
+    type: string
+    minLength: 1
+    maxLength: 300
+    pattern: '^[^\n\r]*$'
+  short:
+    type: string
+    minLength: 1
+    maxLength: 120
+    pattern: '^[^\n\r]*$'
+  when:
+    anyOf:
+      - {type: string, format: date}
+      - {type: string, format: date-time}
+  path:
+    type: string
+    minLength: 1
+    maxLength: 300
+    pattern: '^[^/\s][^\n\r]*$'
+  faza:
+    enum: [zamiar, wynik]
+  # A git commit, abbreviated or full.
+  commit:
+    type: string
+    pattern: '^[0-9a-f]{7,40}$'
+  # A person id from the people registry. Every field declared with this ref is checked
+  # against the registry, not only against the pattern.
+  person:
+    type: string
+    pattern: '^[a-z][a-z0-9-]{0,30}$'
+  # A station's name, as the `station:` line of its identity file gives it (tools/people/identity.py
+  # writes it; a fixed name given once, never the host name).
+  station:
+    type: string
+    pattern: '^[a-z0-9][a-z0-9_-]{0,62}$'
+  # The id of an automated pass, or of a rule in a rule store.
+  slug:
+    type: string
+    pattern: '^[a-z][a-z0-9-]{0,60}$'
+  # A skill by the name it is invoked with; a plugin's skill carries the plugin before a colon.
+  skill_name:
+    type: string
+    pattern: '^[a-z][a-z0-9:_-]{0,80}$'
+
+envelope:
+  required: [id, typ, kiedy, encja]
+  properties:
+    id: {$ref: '#/$defs/id'}
+    typ:
+      enum: [zmiana_stanu, blokada, odblokowanie, zapis_do_systemu_rekordu, decyzja, dostawa, obejscie,
+             przebieg_automatu, przebieg_synchronizacji, zmiana_skilla, zmiana_doktryny, przyjecie,
+             rozliczenie_przyjecia]
+    kiedy: {$ref: '#/$defs/when'}
+    # The entity the event belongs to — a path relative to the repository root.
+    encja: {$ref: '#/$defs/path'}
+    # Optional pointer to prose (a repo-root-relative path) or a URL.
+    ref: {$ref: '#/$defs/path'}
+    # Optional task id, either shape — `<ID_PREFIX>-<number>` or
+    # `<entity prefix>-NNNN`; the prefix is checked against tools/tasks/schema.yaml. The shape is a
+    # copy of task_header.ENTITY_RANDOM_SHAPE (tools/tasks/task_header.py); tools/tasks/test_id_alloc.py
+    # holds the copies to it.
+    zadanie:
+      type: string
+      pattern: '^(?:[A-Z][A-Z0-9]*-\d+|[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d{4})$'
+    # The Claude Code session that wrote the entry. Filled by append.py; absent when no
+    # session wrote it (an automaton).
+    sesja:
+      type: string
+      pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'
+
+bodies:
+  zmiana_stanu:
+    required: [co, z, do]
+    properties:
+      co: {$ref: '#/$defs/text'}
+      z: {$ref: '#/$defs/short'}
+      do: {$ref: '#/$defs/short'}
+
+  blokada:
+    # `pilka_po` is required: a block names whose side the ball is on, as a field and not
+    # as a habit.
+    required: [co, pilka_po]
+    properties:
+      co: {$ref: '#/$defs/text'}
+      pilka_po: {$ref: '#/$defs/short'}
+      od: {$ref: '#/$defs/when'}
+      odblokuje: {$ref: '#/$defs/text'}
+
+  odblokowanie:
+    required: [blokada_ref, czym]
+    properties:
+      blokada_ref: {$ref: '#/$defs/id'}
+      czym: {$ref: '#/$defs/text'}
+
+  zapis_do_systemu_rekordu:
+    required: [system, tabela, operacja]
+    properties:
+      # The system of record, e.g. `airtable/crm`.
+      system: {$ref: '#/$defs/short'}
+      tabela: {$ref: '#/$defs/short'}
+      rekord: {$ref: '#/$defs/short'}
+      operacja: {enum: [create, update, delete]}
+      pola:
+        type: array
+        items: {$ref: '#/$defs/short'}
+      # The item the write concerns (a record id or a repo path), when it is not `rekord`.
+      pozycja: {$ref: '#/$defs/short'}
+      faza: {$ref: '#/$defs/faza'}
+      zamiar: {$ref: '#/$defs/id'}
+    allOf:
+      - if: {required: [faza], properties: {faza: {const: wynik}}}
+        then: {required: [zamiar, rekord]}
+      # A plain record (no phase) names the record it wrote; an intent may not know it yet.
+      - if: {required: [faza]}
+        else: {required: [rekord]}
+
+  decyzja:
+    # Consent to an act or its refusal — an event, never a decision record.
+    required: [co, przez]
+    properties:
+      co: {$ref: '#/$defs/text'}
+      # A person id as in the task registry (tools/tasks/schema.yaml → owners).
+      przez: {$ref: '#/$defs/person'}
+      # Consent: the intents this decision releases. A batch lists every one of them.
+      zwalnia: {$ref: '#/$defs/ids'}
+      # Refusal: the intents this decision turns down.
+      odrzuca: {$ref: '#/$defs/ids'}
+
+  dostawa:
+    required: [co, komu]
+    properties:
+      co: {$ref: '#/$defs/text'}
+      # The recipient as an identifier already in the repository (a CRM record id, a
+      # prospect file) — never a name typed out of a conversation.
+      komu: {$ref: '#/$defs/short'}
+      # What was delivered, as a pointer: a record holding the sent text, a file, a URL.
+      artefakt: {$ref: '#/$defs/path'}
+      kanal: {$ref: '#/$defs/short'}
+      faza: {$ref: '#/$defs/faza'}
+      zamiar: {$ref: '#/$defs/id'}
+    allOf:
+      - if: {required: [faza], properties: {faza: {const: wynik}}}
+        then: {required: [zamiar, artefakt]}
+      - if: {required: [faza]}
+        else: {required: [artefakt]}
+
+  obejscie:
+    # A workaround: a tool failed or broke its contract and something else was done instead. An agent or a person writes it for what went wrong — a result that breaks its contract, a road taken around a rule.
+    required: [co, narzedzie, zamiast]
+    properties:
+      # What failed, in one line made from `rodzaj` and `cel` — never an error text or a command line.
+      co: {$ref: '#/$defs/text'}
+      # The tool that failed, by the name the harness calls it.
+      narzedzie: {$ref: '#/$defs/short'}
+      # What was done next: the tool called after the failure and, where it has one, its program or repository path — never its arguments.
+      zamiast: {$ref: '#/$defs/text'}
+      # The kind of failure, from a closed list.
+      rodzaj:
+        enum: [narzedzie-niedostepne, brak-sciezki, odmowa-uprawnien, odmowa-zgody, zlacze-bez-odpowiedzi,
+               awaria-skryptu, wynik-poza-kontraktem, inne]
+      # What was missing, refused or broken: a command (`cmd:`), a Python module (`py:`), a connector (`mcp:`), a tool (`tool:`), or a repository path. An identifier the review can count by.
+      cel: {$ref: '#/$defs/short'}
+      # Who noticed: a script reading a failure, the agent reporting on itself, or a person. A script's entry is evidence; an agent's is a party's account.
+      wykryl: {enum: [skrypt, agent, osoba]}
+      # The skill last invoked in that session before the failure — a pointer, not proof that the skill made the failed call.
+      skill: {$ref: '#/$defs/skill_name'}
+      # The subagent's type, when the failure happened inside a subagent.
+      agent: {$ref: '#/$defs/short'}
+      # The worktree a session isolated in a separate worktree was working from, when the harness refused it for reaching outside that tree (the operator's decision of 2026-10-02). Relative to the root of the main checkout (`.claude/worktrees/<name>`); a tree outside that root is named by its entry in the main checkout's git directory (`.git/worktrees/<name>`), and one that resolves to neither is `outside` — never a drive letter, a leading slash or `~`, a backslash or `..`, so no home directory or other path of the station reaches the ledger.
+      drzewo:
+        type: string
+        minLength: 1
+        maxLength: 300
+        pattern: '^(?![A-Za-z]:|~)(?!(?:[^\n\r]*/)?\.\.(?:/|$))[^/\\\s][^\\\n\r]*$'
+
+  przebieg_automatu:
+    # One run of an automated pass, such as the closing pass after a commit: `rytm` names the pass. A run that never fired is written as `wynik: nieodpalony` with the `termin` it should have run at. A run that prepared an act or a decision names the task in the envelope's `zadanie`.
+    required: [rytm, wynik]
+    properties:
+      rytm: {$ref: '#/$defs/slug'}
+      wynik: {enum: [ok, blad, nieodpalony]}
+      termin: {$ref: '#/$defs/when'}
+      # How late it started against `termin`, in seconds.
+      spoznienie_s: {type: integer, minimum: 0}
+      # The machine it ran on, or should have: a pass with no session has nothing else to say it.
+      stacja: {$ref: '#/$defs/short'}
+      co: {$ref: '#/$defs/text'}
+    allOf:
+      - if: {required: [wynik], properties: {wynik: {const: nieodpalony}}}
+        then: {required: [termin]}
+
+  przebieg_synchronizacji:
+    # One run of a synchronisation — git's origin at a commit, or a system of record.
+    # `pominiety` is a run that stood down on purpose, e.g. because another session was
+    # active; `konflikt` one that stopped on a conflict and left it to a person.
+    required: [system, wynik]
+    properties:
+      # What was synchronised, e.g. `git/origin`, `airtable/crm`.
+      system: {$ref: '#/$defs/short'}
+      wynik: {enum: [ok, konflikt, blad, pominiety]}
+      # The state before and after, e.g. commit ids.
+      przed: {$ref: '#/$defs/short'}
+      po: {$ref: '#/$defs/short'}
+      co: {$ref: '#/$defs/text'}
+      # The station the run was made on. Filled by append.py from the station's identity
+      # file; absent when the file names no station — in the cloud, or on a station never named.
+      stacja: {$ref: '#/$defs/station'}
+
+  zmiana_skilla:
+    # The content of a skill changes (a person holds the gate). The intent names the skill file and what changes; the result names the commit that carried it.
+    required: [co, skill]
+    properties:
+      co: {$ref: '#/$defs/text'}
+      # The skill's file, e.g. its SKILL.md; it may not exist yet when the skill is new.
+      skill: {$ref: '#/$defs/path'}
+      commit: {$ref: '#/$defs/commit'}
+      faza: {$ref: '#/$defs/faza'}
+      zamiar: {$ref: '#/$defs/id'}
+    allOf:
+      - if: {required: [faza], properties: {faza: {const: wynik}}}
+        then: {required: [zamiar, commit]}
+      - if: {required: [faza]}
+        else: {required: [commit]}
+
+  zmiana_doktryny:
+    # A doctrine or a rule store changes — a rule accepted, edited or turned down in a `rules.yaml`, or a doctrine file rewritten. Shaped like `zmiana_skilla`.
+    required: [co, magazyn]
+    properties:
+      co: {$ref: '#/$defs/text'}
+      # The rule store or the doctrine file.
+      magazyn: {$ref: '#/$defs/path'}
+      # The rule's id in the store, when one rule changes.
+      regula: {$ref: '#/$defs/slug'}
+      commit: {$ref: '#/$defs/commit'}
+      faza: {$ref: '#/$defs/faza'}
+      zamiar: {$ref: '#/$defs/id'}
+    allOf:
+      - if: {required: [faza], properties: {faza: {const: wynik}}}
+        then: {required: [zamiar, commit]}
+      - if: {required: [faza]}
+        else: {required: [commit]}
+
+  przyjecie:
+    # The inbox tool saw a file in `inbox/` at the repository root for the first time: what came, how big, when — never what it says. One entry per pair of path and checksum on a station; a second intake of the same pair is never written. Written only by tools/inbox/inbox.py through append.py. The entity is the repository itself.
+    required: [plik, suma, bajty]
+    properties:
+      # The file's path relative to `inbox/`, with forward slashes. Plain text, not a pointer: the file leaves the inbox by design, so nothing checks that it exists. No drive letter, no leading slash, no `..`, no backslash.
+      plik:
+        type: string
+        minLength: 1
+        maxLength: 300
+        pattern: '^(?![A-Za-z]:)(?!(?:[^\n\r]*/)?\.\.(?:/|$))[^/\\\n\r][^\\\n\r]*$'
+      # SHA-256 of the content, counted while streaming the file.
+      suma:
+        type: string
+        pattern: '^sha256:[0-9a-f]{64}$'
+      bajty: {type: integer, minimum: 0}
+      # How it came: dropped as a file, pasted in a conversation, received by a messenger, or pointed at.
+      zrodlo: {enum: [plik, wklejka, komunikator, wskazany]}
+      # The file's modification time — when it was dropped, as far as the disk tells.
+      wrzucony: {$ref: '#/$defs/when'}
+      # Who sent it, when a person of the people registry did — never a name typed out of a conversation.
+      nadawca: {$ref: '#/$defs/person'}
+      # The channel it came by, when one is known.
+      kanal: {$ref: '#/$defs/short'}
+      # One line on where it came from, as the person described it — never its content.
+      opis: {$ref: '#/$defs/text'}
+      # The first intake of the same checksum, or of the same meeting (`spotkanie`) — the original this file duplicates.
+      duplikat_ref: {$ref: '#/$defs/id'}
+      # The meeting this file is a transcript of, as `<tool>:<meeting id>` — named by whoever pulled it from the meeting tool (`inbox.py paste --meeting`), never read out of the file by the inbox tool. A second pull of the same meeting points at the first through `duplikat_ref` (2026-12-05).
+      spotkanie:
+        type: string
+        maxLength: 200
+        pattern: '^[a-z0-9][a-z0-9-]*:[A-Za-z0-9._-]+$'
+      # The intake of the original this file was made from, e.g. the recording a transcript was made of.
+      pochodzi_z: {$ref: '#/$defs/id'}
+      # The station the file lies on. Filled by append.py from the station's identity file (`station_filled`).
+      stacja: {$ref: '#/$defs/station'}
+    allOf:
+      - properties: {encja: {const: '.'}}
+
+  rozliczenie_przyjecia:
+    # After a person accepted the plan of an intake into knowledge, the original left `inbox/`: kept in the repository, kept in the station's store of raw material, or deleted — the last only for a duplicate of a kept file or a technical copy (`technical_copy_kind`). Written only by tools/inbox/inbox.py through append.py; the entity is the one that took most of the material.
+    required: [przyjecie_ref, rodzaj, los]
+    properties:
+      przyjecie_ref: {$ref: '#/$defs/id'}
+      # The kind of material, an id of the inbox tool's kind list (tools/inbox/config.yaml).
+      rodzaj: {$ref: '#/$defs/slug'}
+      los: {enum: [w-repozytorium, w-magazynie-stacji, usuniety]}
+      # Where in the repository the original was kept — required with `w-repozytorium` and only there: the store's place follows from the checksum and the station of the intake, and a deleted file has none.
+      dokad: {$ref: '#/$defs/path'}
+      # The entities that took the material, as repo-relative paths.
+      encje:
+        type: array
+        minItems: 1
+        maxItems: 20
+        uniqueItems: true
+        items: {$ref: '#/$defs/path'}
+      # Who accepted the plan.
+      przez: {$ref: '#/$defs/person'}
+      # For a duplicate of a file kept in the repository that came by another way than this inbox — a transcript of the same meeting another person committed: its path, checked for existence like `dokad`. The inbox tool writes it only after checking the file is tracked by git and duplicates this one by checksum or by the meeting its header names (`spotkanie` of the intake); only with `los: usuniety` (2026-12-05).
+      duplikat_pliku: {$ref: '#/$defs/path'}
+    allOf:
+      - if: {required: [los], properties: {los: {const: w-repozytorium}}}
+        then: {required: [dokad]}
+      - if: {required: [dokad]}
+        then: {properties: {los: {const: w-repozytorium}}}
+      - if: {required: [duplikat_pliku]}
+        then: {properties: {los: {const: usuniety}}}

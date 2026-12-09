@@ -1,0 +1,76 @@
+# Where new versions of the tools come from, and what an update may touch.
+# Read by tools/template-update/update.py (`/update-tools`). This file is on its own
+# `keep` list: once it is in your repository, an update never overwrites it.
+
+# The template repository — a URL or a local path — and the revision to take from it
+# (branch, tag or commit). `--source` and `--ref` override both for one run. This version
+# takes the public repository of releases, whose `main` is always the latest release; it
+# needs no key (tools/template-update/README.md → "Where new versions come from").
+source: https://github.com/200iqlabs/agentic-system.git
+ref: main
+
+# What the template owns. Files under these paths are replaced by the template's
+# versions; everything else in your repository is never written. A path ending in `/`
+# is a directory, anything else a single file. `rules.yaml` is merged, not replaced: the
+# counters raised here survive the release's text.
+paths:
+  - tools/
+  - skills/
+  - .claude/commands/
+  - .githooks/
+  - FOUNDATION.md
+  - IDENTITY.md
+  - placement.yaml
+  - rules.yaml
+  - registry/
+  - .claude/rules/catalog.md
+  - .claude/rules/communication.md
+  - .claude/rules/decisions.md
+  - .claude/rules/long-files.md
+  - .claude/rules/trust.md
+  - inbox/README.md
+
+# Files under `paths` that are yours once `/setup` or you have filled them in. Added
+# when missing, never overwritten; a difference is reported with the keys you lack.
+# Written like `paths`: an entry ending in `/` keeps everything under that directory.
+# The list the template ships and the list in your copy of this file are merged, so a
+# configuration a new tool brings is protected from the update that brings it.
+keep:
+  - tools/tasks/schema.yaml
+  # the client's own files among the registers in the root: its decisions and index, its task index
+  - registry/decisions/
+  - registry/task-index.md
+  - tools/tasks/close.yaml
+  - tools/context-lint/config.yaml
+  - tools/context-graph/config.yaml
+  - tools/settings/config.yaml
+  - tools/skill-links/config.yaml
+  - tools/template-update/config.yaml
+  - tools/template-update/deployment.yaml
+  - tools/deployment/deployment.yaml
+  - tools/cloud-session/deployment.yaml
+  - tools/hooks/deployment.yaml
+  - tools/task-reserve/deployment.yaml
+  - tools/context-lint/text_length.yaml
+  - tools/context-lint/text_length_old.txt
+  - tools/context-lint/file_size.yaml
+  - tools/decisions/known-registers.yaml
+  - tools/decisions/config.yaml
+  - tools/skills/config.yaml
+  - tools/tasks/checks.yaml
+  - tools/sessions/config.yaml
+  - tools/inbox/config.yaml
+  - tools/catalog/config.yaml
+  - tools/sync-mechanical/config.yaml
+  - tools/template-update/synced.json
+
+# Paths the template kept once and keeps no longer: they leave the merged `keep` list even
+# where your copy of this file still names them, and the update replaces them from then on.
+no_longer_kept: []
+
+# Files outside `paths` compared with the template and reported when they differ —
+# never written, because they carry your own changes.
+compare:
+  - CLAUDE.md
+  - AGENTS.md
+  - .gitignore

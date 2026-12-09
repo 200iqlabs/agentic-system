@@ -1,0 +1,56 @@
+# State of one person's onboarding — state as a patch.
+#
+# One person is one run and one file: `state/sa-onboarding/<person>/<started>.yaml` at the repository root, since onboarding is a process of the foundation — the state organ prints the folder with `--where`. The run lives from the person's first onboarding until they leave the company (`--close` only then); it travels to the person's other stations with their commits.
+#
+# What the file does NOT hold is the point of it: whether a check passed. That is the probe's — the onboarding tool (`tools/onboarding/onboarding.py`) runs the checks of the foundation, the company and the person's departments and computes every status from the probe and this file. A field saying "block closed" would be a second copy of the state, and it would drift the first time a file moved or a second station saw something else.
+#
+# What the fields answer (the test of a finite list of fields): which check is in progress, and every answer the person gave that a probe cannot see — a check skipped, declined, answered with "I don't know", or deferred to a day. Together with the probes that is the whole answer to "where does this person's onboarding stand". What does not go into fields: the content the person gave (it goes to its own home — the one the placement rule set gives, the people registry, `.env`, `CLAUDE.local.md` — and a block answered with "we don't have one" leaves that answer in its home too, where the probe sees it), the status of a check (the tool's), the skip of setup for one session (the station's skip file outside git, written by `onboarding.py skip-session`, with the person's decision in the events ledger — a mark is for an answer that lasts beyond the session), the conversation. The notebook takes what the next chat needs and no field holds — an import the person promised to send, the order they asked for.
+#
+# What a mark does: it takes the check out of the message the session hook gives at the start of a session — it is counted there in one line — and it never lets a skill the check blocks start. Only a probe that sees the thing in place lifts a refusal; a thing that is really not needed gets its exception in that one check's entry, never through a mark.
+#
+# Only the state organ changes this file — a patch is checked against this schema before it is merged, and a patch that breaks it is refused with the file left as it was. One writer: the agent running the onboarding. A subagent gets a copy.
+#
+# Marks are keyed by the check's id from the checks register (kebab-case, unique across the foundation's, the company's and the departments' files). A mark that stops holding is deleted with `null`; the probe takes over again. A mark on a check of scope station names the station that wrote it (`station`) and holds on that station only — the run travels with git to the person's other stations, and each of them goes through its own gaps.
+
+skill: sa-onboarding
+schema_version: 1
+
+# The field that names the run: the day the person's first onboarding started, so the file is `<started>.yaml`.
+run_key: started
+
+notebook_max: 1500
+
+state:
+  type: object
+  required: [started, marks]
+  additionalProperties: false
+  properties:
+    started: {type: string, format: date}
+    # The check being worked on now — `in_progress` in the tool's status. Deleted when its probe shows the check done or when the person leaves it with a mark.
+    current: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,79}$'}
+    # Answers a probe cannot see, by check id. Only these four: there is no mark for "done", because done is what the probe sees.
+    marks:
+      type: object
+      propertyNames: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,79}$'}
+      additionalProperties:
+        type: object
+        required: [mark, at]
+        additionalProperties: false
+        properties:
+          # skipped — left out on purpose, for a reason; declined — the person refused (a consent, a setting); dont_know — an honest "I don't know", a result like a number; deferred — comes back on `until`, and after that day the check waits again.
+          mark: {enum: [skipped, declined, dont_know, deferred]}
+          # The day the person gave the answer.
+          at: {type: string, format: date}
+          # Why, in the person's words, in one line.
+          reason: {type: string, minLength: 1, maxLength: 300}
+          # The day a deferred check comes back.
+          until: {type: string, format: date}
+          # The station that wrote the mark — its name from the `station:` line of `CLAUDE.local.md` (`STATION_NAME` first). Written on every mark of a check of scope station: the tool reads such a mark only on the station named here and ignores one without it, so each station goes through its own gaps.
+          station: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,62}$'}
+        allOf:
+          - if: {required: [mark], properties: {mark: {const: skipped}}}
+            then: {required: [reason]}
+          - if: {required: [mark], properties: {mark: {const: declined}}}
+            then: {required: [reason]}
+          - if: {required: [mark], properties: {mark: {const: deferred}}}
+            then: {required: [until]}

@@ -1,0 +1,14 @@
+# Old overruns of the length standard: every text that was over its limit and
+# already there at `baseline_commit` of text_length.yaml. Variant `a` reports these as one grouped
+# WARN per entity and kind instead of an ERROR each. The linter reads this file and not git history,
+# so a shallow clone (a session in the cloud) gives the verdict a station with the full history gives.
+# Made by `tools/py tools/context-lint/text_length.py old-texts generate` on a station with the full
+# history; never edited by hand. The list only shrinks: a text shortened or changed stops matching
+# its line and counts as new, and `old-texts prune --write` drops such lines without the history.
+# Made again only when `baseline_commit` moves or a limit is lowered — the linter says when.
+# A text whose file moved (nothing lies at its old path any more) and kept its value stays old.
+# Format: a line ending in `/` names a folder; under it one line per text: <kind> <digest> <file>,
+# kind t task title, d decision title, f file description, r closed row of a board; digest: the
+# first 10 hex characters of the SHA-256 of the text (UTF-8).
+# baseline_commit: 
+# limits: decision_title=100 file_description=200 status_closed_row=300 task_title=80

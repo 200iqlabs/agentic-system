@@ -1,0 +1,372 @@
+# context-lint — default configuration.
+#
+# Deliberately minimal: one scope, the conventions the rules describe, nothing else.
+# Grow it as your knowledge base grows — every value here is a knob, not a constant
+# in the script. See README.md for the check catalogue and what each key controls.
+#
+# A repo that keeps its knowledge base somewhere else passes its own file instead:
+#   tools/py tools/context-lint/lint.py --config path/to/config.yaml
+
+# Folder-shaped scopes. Each root holds entity folders — one folder per project,
+# client, customer, or whatever else you track. Add a root per scope you keep in the
+# flat layout (`entity_roots` in tools/tasks/schema.yaml).
+#
+# Departments need no entry here: the department root, each department's `projects/`
+# and every collection a department's `box.yaml` declares are added at run time from
+# the task contract, through tools/tasks/layout.py — the same module the task generator
+# and the link graph read. What this file adds is only which files each kind of entity
+# must carry (`layout` below). A path written here is left as written.
+#
+# The company (`company` in the task contract) needs no entry either, and never belongs
+# here: it is one entity, not a scope, so as a scan root every folder in it would become
+# an entity. It is added at run time and checked like any entity, except for the index
+# row no `_index.md` owes it.
+scan_roots: []
+
+# Required files per kind of entity in the department layout, and for the company. The
+# defaults are shown; a kind left out keeps them. A department also always needs its
+# marker (`box.yaml`), and an entity of a folder-shaped collection the `anchor` its
+# department declares.
+layout:
+  department:
+    required_files: [status.md, catalog.md]
+  project:
+    required_files: [project.md, status.md, catalog.md]
+  collection:
+    required_files: [status.md, catalog.md]
+  company:
+    required_files: [status.md, catalog.md]
+
+# File-shaped scopes: one .md per entity, no folder. Only the index<->files check
+# applies to the entities themselves — but check #22 walks these trees too, because the
+# `_index.md` at the root of a file-shaped scope is an index like any other.
+# Leave empty until you have a scope shaped that way.
+file_scopes: []
+
+# check #31: a declared scope that holds no entity, or whose directory does not exist — declared here, in the task contract (`entity_roots`, `departments.roots`) or in a department's `box.yaml` (`collections`); a department's `projects/` is implicit and never reported. A scope that may stay empty on purpose is listed here as path -> reason; the reason is required, never optional — an entry with a blank one is reported and the scope checked anyway, and an entry that exempts nothing is reported too. Empty in the template: which scopes a repository keeps empty is a fact about that repository.
+empty_scope_exempt: {}
+
+thresholds:
+  freshness_days: 30            # check #4: warn when 'updated:' / 'Last updated' is older
+  status_max_lines: 80          # check #8: warn when status.md exceeds this many lines
+  status_closed_rows_kept: 15   # check #16: how many 🟢 rows status.md keeps before
+                                # /sa-close-session ages the rest into status_archive.md.
+                                # A row is not a day — a busy day closes several at once,
+                                # so a count of 10 can mean two days rather than two weeks.
+                                # 15 buys roughly a fortnight of living board.
+  status_row_max_chars: 1000    # check #17: how long a single 🟢 row may get. A closed
+                                # row is a headline with a link into data/, and length is
+                                # what it actually costs to read. Calibrated on a real
+                                # board: median 356, p75 933 — so 1000 lets three
+                                # quarters through and catches the ones that grew into a
+                                # paragraph. Tighten later once the outliers are gone.
+  catalog_row_max_chars: 1000   # check #21: how long a single entry in catalog.md may
+                                # get. Deliberately equal to status_row_max_chars above:
+                                # the two mean the same thing — an entry is a headline
+                                # saying what a file is and why to open it — and two
+                                # thresholds with one meaning and two values are two
+                                # thresholds somebody eventually confuses.
+
+# checks #8, #13, #16, #17: the generated regions of a board, left out of its hand-written part. A region is the lines from `<!-- NAME:START -->` to `<!-- NAME:END -->`, markers included. The template generates one, the task section (`AUTO`), which is also what an absent key means; a repository projecting more into its boards names those regions too.
+generated_regions: [AUTO]
+
+# check #21: entities whose catalog.md is not checked for entry length, each with the
+# reason it is exempt. The reason is required, not decoration: an exception without one
+# is indistinguishable from an oversight, and nobody can tell later whether it still
+# holds. Empty in the template — an entity name is a fact about a repository, never
+# about the template it grew from.
+catalog_row_length_exclude: {}
+
+# check #22: further trees to walk for `_index.md`, beyond the scopes declared above.
+# The scan roots, file scopes and the task registry cover the scopes the rest of the
+# linter knows about, and an index can sit outside all of them — a generated one under
+# an operations tree, say. Naming those trees here keeps the guard's reach a line of
+# configuration instead of a directory name compiled into the template, which does not
+# own the layout of any repository built from it. Empty: the template declares one
+# scope and it is already covered.
+index_log_roots: []
+
+# check #23: where the shape of the confirmation trace (`verified`) is checked at all.
+# Only the shape of an entry somebody chose to write is checked — an absent field is
+# silence, because "unconfirmed" is the base's legal default state rather than a debt,
+# and warning about absence would turn the run into noise across thousands of files.
+# `dirs` are directory names matched at any depth inside an entity, so
+# `CLIENT/PROJECT/data/` counts exactly as `CLIENT/data/` does. `exclude` maps a subtree
+# to the reason it is out of scope; a reasonless entry is reported and checked anyway,
+# the same rule `catalog_row_length_exclude` carries.
+#
+# `dirs` ships set, because `data/` and `deliverables/` are the template's own layout: every entity carries both, and AGENTS.md says what each holds. Left empty, a base built from the template refused every confirmation — by the command and in chat alike — and nothing told its owner that one line of this file was the reason. `exclude` ships empty, because which subtrees hold machine records nobody confirms one by one is a fact about a repository, never about the template it grew from. A base that records no confirmations at all sets `verified_scope: {}`, and the check is then skipped in silence.
+verified_scope:
+  dirs: [data, deliverables]
+  exclude: {}
+
+# check #25: where Python started by the interpreter's name is looked for — the files that
+# tell a person, an agent or a hook how to run something. Scripts are started through
+# `tools/py` (AGENTS.md -> "Starting a script"); the entry point itself is never reported.
+# `include` are globs from the repository root; `entity_include` globs resolved against
+# every entity the run knows — each department and project, their own skills and rules —
+# so the department root is not written here a second time; `exclude` drops a path and
+# everything below it. `**` is any number of directories, `*` stays within one, and a
+# hidden directory is entered only where a pattern names it. Remove the key to switch the
+# check off.
+interpreter_by_name:
+  include:
+    - AGENTS.md
+    - CLAUDE.md
+    - skills/**
+    - .claude/commands/**
+    - .claude/settings.json
+    - tools/settings/*.json
+    - tools/hooks/**
+  entity_include:
+    - AGENTS.md
+    - skills/**
+  exclude:
+    # The editors' link directories: generated links to skills/, which is read itself.
+    - .claude/skills
+    - .github/skills
+    - .cursor/skills
+    - .agents/skills
+    # Other checkouts of this repository, each linted in its own right.
+    - .claude/worktrees
+    # Material put down, and compiled bytecode.
+    - "**/archive"
+    - "**/_archive"
+    - "**/__pycache__"
+
+# check #30: where references to a section by name (`file.md` → "Section") are looked for —
+# the files that point a reader at part of another file: rules files, skills, roles and
+# commands. Same three keys and the same expansion as #25 above; Markdown files only.
+# Remove the key to switch the check off.
+section_refs:
+  include:
+    - AGENTS.md
+    - CLAUDE.md
+    - IDENTITY.md
+    - skills/**
+    - .claude/commands/**
+  entity_include:
+    - AGENTS.md
+    - skills/**
+  exclude:
+    # The editors' link directories: generated links to skills/, which is read itself.
+    - .claude/skills
+    - .github/skills
+    - .cursor/skills
+    - .agents/skills
+    # Other checkouts of this repository, each linted in its own right.
+    - .claude/worktrees
+    # Material put down.
+    - "**/archive"
+    - "**/_archive"
+
+# check #32: a tool of the tools folder the agent never hears of — an entry of `directory` (a folder or a file, names opening on `_` or `.` skipped) whose path `tools/<entry>` stands in none of the files `include` names and which no narrow-tool registry in `registries` delivers. `include` and `exclude` expand as in #25; a mention in a code block counts. `exempt` maps a path to the reason it needs no mention. Remove the key to switch the check off.
+tool_mentions:
+  directory: tools
+  include:
+    - AGENTS.md
+    - IDENTITY.md
+    - skills/*/SKILL.md
+    - .claude/commands/*.md
+  exclude: []
+  exempt:
+    tools/test_py.py: the tests of the entry point tools/py, run with the template's tests — not a tool
+
+# check #26: rules files against the limits of the tools that load them. A tool cuts an
+# overlong rules file, or stops adding text, without any signal — the author believes the
+# agent got the rule, and the agent never saw it. Every threshold carries its reason; this
+# block is the one home of these values, so anything else that needs a tool's limit reads
+# it from here. Left out on purpose: Antigravity's total budget for always-on rules (past
+# it the tool turns the largest files into pointers read on demand, so nothing is lost),
+# Copilot's "no longer than 2 pages" (not a number), and hook output (not a file).
+rules_size:
+  # Which files are rules files. A pattern without a slash names a file at any depth; one
+  # with a slash, a path from the root. Files no threshold measures yet are listed anyway,
+  # so the next threshold covers them without touching this list.
+  files:
+    - AGENTS.md
+    - AGENTS.override.md
+    - CLAUDE.md
+    - GEMINI.md
+    - .claude/rules/*.md
+    - .agents/rules/*.md
+    - .cursor/rules/*.mdc
+    - .github/copilot-instructions.md
+    - .github/instructions/*.instructions.md
+  limits:
+    antigravity_rule_file:
+      measure: bytes
+      max: 24000
+      level: ERROR
+      expand: antigravity
+      files: [AGENTS.md, GEMINI.md, .agents/rules/*.md]
+      reason: Antigravity cuts a rules file longer than 24 000 bytes, measured after it pastes the files a rule references
+    codex_chain:
+      measure: chain_bytes
+      max: 32768
+      level: ERROR
+      start_dirs: ["."]   # the directories Codex sessions start in
+      reason: Codex stops adding rules text once the AGENTS.md chain from the root to the working directory reaches 32 KiB (project_doc_max_bytes)
+    claude_code_lines:
+      measure: lines
+      max: 200
+      level: WARN
+      expand: claude-code
+      files: [CLAUDE.md, .claude/rules/*.md]
+      reason: Claude Code recommends under 200 lines per rules file it loads — nothing is cut past it, adherence drops
+    cursor_lines:
+      measure: lines
+      max: 500
+      level: WARN
+      files: [AGENTS.md, .cursor/rules/*.mdc]
+      reason: Cursor recommends rules under 500 lines — nothing is cut past it
+  # Exceedances that have their own work: reported as a WARN with numbers and the reason,
+  # whatever the threshold's level. The template lists only the rules file it ships itself,
+  # so a fresh clone is not greeted by an error about a file it was given.
+  known_exceedances:
+    AGENTS.md: >-
+      the core rules file this template ships is longer than the tools' limits until it is
+      trimmed to its budget; tools that cut it get the full text only by reading the file
+
+# check #28: a station example file names the variables a station sets and carries no value. One question settles where a value a tool needs lives — would it be different on another station of the same company? Yes: the station's `.env`, outside git. No: the deployment configuration beside the tool (`deployment.yaml`, read through tools/deployment/deployment.py). The example file is the home of neither, so a value in it is a second copy, or a secret committed by mistake — which is why a finding names the line and the variable and never the value.
+# `files`: a pattern without a slash names a file at any depth, one with a slash a path from the root (as in `rules_size.files`); matched over the working tree minus what git ignores, so the station file itself is never opened. `placeholders`: regular expressions searched in the value, case ignored — a value matching one is a placeholder and is left alone, like an empty value and a commented line. Remove the key to switch the check off.
+station_example:
+  files:
+    - .env.example
+  placeholders:
+    - 'x{3,}'            # key_xxxxxxxxxxxx
+    - '\.\.\.'           # sk-...
+    - '^<.*>$'           # <your key>
+    - 'replace[_-]?me'
+    - 'changeme'
+    - '^your[_-]'        # your_api_key
+
+# check #29: a deployment identifier — a base or a table in a system of record, the same on every station of one company and different at the next company — written in the code of a tool instead of in the deployment configuration beside it. Ships with no pattern, so the check is silent: which systems of record a repository has is a fact about that repository, never about the template it grew from.
+# `patterns`: what an identifier looks like, each a `name` and a `regex`. `include`, `entity_include`, `exclude`: which paths are read, exactly as under `interpreter_by_name`. `extensions`: only files ending in one of these are read — code, so `deployment.yaml` itself never is. `exempt`: a file, or a directory with everything below it, mapped to the reason identifiers stay in its code; an entry with no reason is an error and the path is checked anyway, an entry that exempts nothing is a warning.
+# A repository keeping its records in a system whose identifiers look like `rec_` and twelve characters would write:
+#   patterns:
+#     - name: record-system identifier
+#       regex: '\brec_[A-Za-z0-9]{12}\b'
+#   include: ["tools/**", "skills/**"]
+#   entity_include: ["tools/**", "skills/**"]
+#   extensions: [".py", ".sh", ".mjs", ".js", ".ps1", ".cmd"]
+#   exclude: ["**/test_*.py", "**/tests", "**/archive", "**/_archive", "**/__pycache__", "**/node_modules"]
+#   exempt:
+#     tools/one-base-export: scripts of one named base, which no other deployment takes over
+deployment_identifiers:
+  patterns: []
+  include: []
+  entity_include: []
+  extensions: []
+  exclude: []
+  exempt: {}
+
+# check #33: a `subprocess` call that asks for text (`text=True`, `universal_newlines=True`) and names no `encoding=` decodes the child's output with the code page of the system — cp1250 on a Polish Windows — while git writes every path in UTF-8, so a path with a Polish letter comes back mangled and names a file nobody has. `tools/py` starts Python in UTF-8 mode and hides it, so the tests do not catch it. A WARN, never an ERROR: the first run over a repository finds the old calls in hundreds, and they are mended in batches (tools/README.md -> Character encoding on Windows).
+# `exclude`: paths pruned from the Python files git can see — a path and everything below it, written as under `interpreter_by_name`. Remove the key to switch the check off.
+subprocess_encoding:
+  exclude:
+    # Third-party code bundled with the tools: not ours to edit.
+    - "**/_vendor"
+    # Material put down, compiled bytecode and dependencies.
+    - "**/archive"
+    - "**/_archive"
+    - "**/__pycache__"
+    - "**/node_modules"
+
+# check #6: filename substrings that mark a sent message living in the wrong place.
+# A file named like a message belongs in communication/, not in deliverables/.
+communication_patterns:
+  - "-wa-"
+  - "-mail-"
+  - "-email-"
+  - "-message-"
+  - "-linkedin-"
+
+# Directories excluded from the catalog<->files check (#1): referenced by folder,
+# not file by file. Add any directory that fills up mechanically — generated runs,
+# bulk exports, evaluation sheets — because nobody catalogues those one by one.
+catalog_exclude_dirs:
+  - output
+  - archive
+  - inbox
+  - tasks
+  - decisions   # one file per decision; the folder is its own list
+
+# check #1 forward: only these file types are mapped per-file in catalog.md.
+catalog_check_extensions: [".md"]
+
+# A subtree containing this file catalogues itself: check #1 stops at its boundary
+# and instead requires the entity's catalog.md to name the folder. Naming the rule
+# beats listing exceptions — it holds for subtrees that do not exist yet.
+self_index_marker: _index.md
+
+# Directories whose files must carry a YYYY-MM-DD date prefix (check #3).
+date_prefix_dirs: [communication, archive]
+
+# Directory name treated as sent-message storage (checks #3, #7).
+communication_dir: communication
+
+# Structural files that are never catalogued content (skipped by check #1).
+structural_files:
+  - status.md
+  - status_archive.md
+  - catalog.md
+  - project.md
+  - README.md
+  - CLAUDE.md
+  - AGENTS.md
+
+# Files whose freshness is tracked by check #4. Only the living board: a stale
+# status.md is signal, while a reference anchor is stable by design, so flagging
+# it after 30 days would be noise.
+freshness_files:
+  - status.md
+
+# check #3: filenames exempt from the date-prefix rule (glob patterns, basename).
+name_exceptions:
+  - "README.md"
+  - "_*.md"
+
+# check #6: files allowed to keep a communication-like name inside deliverables/
+# (false positives: process docs that merely contain 'mail' as a word).
+deliverables_comm_exceptions: []
+
+# checks #10–#12: task registry. Allowed header values and directory layout are NOT
+# repeated here — they live in the schema file below, which the registry generator
+# reads as well. A second copy of the enums would drift the first time somebody
+# added a value to one of them.
+task_registry:
+  schema: tools/tasks/schema.yaml
+
+# check #20: the orphan check, which is the link graph's answer rather than a second
+# implementation of it. Wired here so a repository made from this template runs the check
+# from its first commit: the template ships the graph tool, check #19 already reports dead
+# links without being configured at all, and a check that silently does not run is the one
+# thing a linter must never look like. The path is where this file's own neighbour lands —
+# the template's contents ARE the root of the repository made from it.
+link_graph:
+  config: tools/context-graph/config.yaml
+  # How many orphans are listed one by one before the rest become a single count. About
+  # readability, not tolerance: every orphan is in the graph tool's own report, and the
+  # point here is that a long list does not bury the other checks.
+  orphan_findings_listed: 20
+
+# Checks that live outside this linter, run alongside the core ones: a tool's own check, and
+# those of the repository that consumes this template. An empty list changes nothing about
+# the output. Each entry:
+#   - label: short name, shown in the result as `<label>:<check>`
+#     command: [tools/py, tools/<something>/check.py]   # or a single string; tools/py
+#                                                       # first runs it on the linter's
+#                                                       # own interpreter
+#     path: context/<subtree>    # optional: only run when a scoped lint covers it
+#     timeout: 120               # optional, seconds
+# The command prints findings in this tool's text format (level, check, path, message,
+# tab-separated) and exits 0 clean / 1 when its findings include an ERROR. This is the
+# seam that keeps domain knowledge out of the template: a check that has to name a real
+# scope of the consuming repo lives there, and is wired in here.
+external_checks:
+  # The generated block of the harness settings file (tools/settings/README.md): edited by
+  # hand, older than its sources, or declared by the sources and absent from the file. No
+  # `path`: the settings file belongs to no entity, and every session runs what it holds.
+  - label: settings-block
+    command: [tools/py, tools/settings/settings.py, check]

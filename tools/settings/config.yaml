@@ -1,0 +1,11 @@
+# Z czego powstaje blok generowany pliku ustawień harnessu (konfiguracja startowa; plik jest na liście `keep` aktualizacji z szablonu). Czyta to narzędzie fundamentu — `tools/py tools/settings/settings.py build|check`; opis: tools/settings/README.md.
+
+# Plik ustawień, do którego trafia blok.
+settings: .claude/settings.json
+
+# Źródła bloku, w kolejności: hooki fundamentu w `tools/settings/foundation.json`. Własne hooki wdrożenia dopisuje się jako kolejne źródło obok, nie w źródle fundamentu, które aktualizacja nadpisuje.
+sources:
+  - tools/settings/foundation.json
+
+# Klucze pliku ustawień, które repozytorium ustawia samo, poza blokiem generowanym.
+own_keys: []

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Git LFS: wysyła treść plików z Git LFS, zanim wypchnie commity, które na nie wskazują.
+# Bez git-lfs na stacji push staje: commit wskazujący plik, którego nie ma na GitHubie, zepsułby klon drugiej stacji.
+# Reguły, które pliki idą przez Git LFS: .gitattributes w korzeniu; miejsce dużych plików: placement.yaml → wiersz „large file”.
+command -v git-lfs >/dev/null 2>&1 || { printf >&2 '\nTo repozytorium trzyma duże pliki w Git LFS, a na tej stacji nie ma git-lfs — push wstrzymany.\nZainstaluj git-lfs (macOS: brew install git-lfs; Windows: jest w Git for Windows) i uruchom: git lfs install --skip-repo\n\n'; exit 2; }
+exec git lfs pre-push "$@"

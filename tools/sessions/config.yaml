@@ -1,0 +1,6 @@
+# What the tools of this folder's neighbours read about conversations on this station. On the update's `keep` list:
+# a value changed here stays yours.
+
+# Active time: gaps between consecutive events of a transcript longer than this count as a break (onboarding's
+# measure of past conversations reads it).
+idle_gap_minutes: 5

@@ -1,0 +1,46 @@
+# The length standard of the texts the system writes — the one
+# home of its numbers and of the variant that decides what an overrun costs. Read by
+# tools/context-lint/text_length.py, which the linter (checks #17 and #34), the commit-msg hook
+# and the scripts that compose a title or a row all go through. Description of the tool and of
+# what to do after an overrun: tools/context-lint/README.md → check #34.
+
+# Why: what an overrun costs, in one setting.
+#   report — every overrun is a WARN (the state before the decision on the old texts);
+#   a      — a text that is new or changed since `baseline_commit` is an ERROR, an old one is
+#            reported as a WARN without blocking (grouped, one line per entity and kind);
+#   b      — every overrun is an ERROR, old texts included (after the old texts are shortened).
+# The decisions tool refuses a long title of a new decision under `a` and `b`, and only says it
+# under `report`.
+variant: a
+
+# Why: the commit-msg hook warns about a title over `limits.commit_title` and refuses one over
+# `limits.commit_title_max` (21.10.2026), but only while this is true. It
+# is a switch of its own and not part of the variant: a commit has no old texts, so it acts the same
+# under every variant. In the week to 16.10.2026, 3 423 of 3 596 titles were over 100 characters, which
+# is why a long title only warns; the hook is on.
+enforce_commit_title: true
+
+# Why: the commit before which a text counts as old (the last commit of 15.10.2026, 22:49).
+# "Old" means unchanged since this commit: the same value in the same file, a file moved
+# without a change included. A text added or edited after it is new.
+baseline_commit: ""   # konfiguracja startowa: wdrożenie wpisuje tu swój pierwszy commit
+
+# Why: the limits, in characters (Python `len`, not bytes — Polish text runs ~8 % over).
+# The commit-msg hook starts Python only for a title longer than `commit_title_guard` bytes,
+# so a limit below the guard would stop being checked; the loader refuses such a file.
+limits:
+  commit_title: 100        # the first line of a commit message; over it the hook warns (the detail goes to the body)
+  commit_title_max: 200    # over it the hook refuses the commit; old commits are never shortened
+  decision_title: 100      # `title` in the header of a file in a decisions/ folder
+  task_title: 80           # `title` in the header of a live task (not tasks/_archive/)
+  file_description: 200    # `description` in the header of a file in the entity's catalog scope
+  status_closed_row: 300   # a closed (🟢) row of a board, the whole table line (check #17)
+commit_title_guard: 60
+
+# Why: where a decision file lies — a folder of this name, a Markdown file right in it, not
+# a README and not a generated `_*` file.
+decisions_dir_name: decisions
+
+# Why: trees left out of every kind, each with the reason. None today: the template lies in a hidden
+# folder of a department, which the check does not enter.
+exclude: {}

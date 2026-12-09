@@ -1,0 +1,28 @@
+# Konfiguracja startowa repozytorium klienta (tools/_client/), na liście `keep` aktualizacji z szablonu. Wartości wspólne dla każdej stacji i każdej sesji w chmurze repozytorium. Czyta je tools/task-reserve/reserve.py wspólnym czytnikiem konfiguracji wdrożenia (tools/deployment/); zmienna podana w komentarzu przy kluczu nadpisuje wartość w jednym środowisku albo w teście. Ścieżki są względne do korzenia repozytorium, w którym rezerwuje się numer. Opis: tools/task-reserve/README.md.
+
+# Zdalne repozytorium, na którego gałąź główną rezerwuje się numer, niezależnie od gałęzi, na której stoi sesja. Gałąź główna ma jeden dom dla wszystkich narzędzi — `main_branch` w tools/deployment/deployment.yaml; zmienna TASK_RESERVE_BRANCH nadpisuje ją tylko dla rezerwacji (test, jedna stacja).
+remote: origin                                  # TASK_RESERVE_REMOTE
+
+# Kontrakt rejestru zadań: prefiks numeru, katalog rejestru, nazwa katalogu zadań i archiwum.
+schema: tools/tasks/schema.yaml                 # TASK_RESERVE_SCHEMA
+
+# Katalogi, których zadania się nie liczą — dziś żadne: ukryty folder (encja przykładowa szablonu) nie niesie zadań tego rejestru z samej zasady, a nie z tej listy. Kilka — po przecinku.
+scan_exclude: ""                                # TASK_RESERVE_SCAN_EXCLUDE
+
+# Próby razem — pobranie, przeliczenie i push to jedna próba; odrzucenie, błąd sieci i przekroczony czas zużywają po jednej. Przerwa: po odrzuceniu losowa do tej wartości, po błędzie sieci podwajana od niej.
+max_attempts: 5                                 # TASK_RESERVE_MAX_ATTEMPTS
+network_timeout_seconds: 60                     # TASK_RESERVE_NETWORK_TIMEOUT
+pause_seconds: 1                                # TASK_RESERVE_PAUSE
+
+# Opis commita rezerwacji, gdy agent nie poda własnego. Podstawienia: {scope} {id} {title}. Scope zadania encji to nazwa folderu encji, zadania bez encji — wartość registry_scope.
+registry_scope: tasks                           # TASK_RESERVE_REGISTRY_SCOPE
+message_template: "docs({scope}): założone zadanie {id} „{title}”"            # TASK_RESERVE_MESSAGE_TEMPLATE
+message_template_many: "docs({scope}): założone zadania {id}"                  # TASK_RESERVE_MESSAGE_TEMPLATE_MANY
+# Akapit dopisywany do opisu przy przenumerowaniu — po nim da się policzyć przenumerowania z historii (git log --grep).
+renumber_note: "Rezerwacja numeru: {old} zajęty na originie — zadanie dostało {new}."   # TASK_RESERVE_RENUMBER_NOTE
+
+# Sprawdzenie opisu commita, które w zwykłym commicie robi hak commit-msg (dopisek dla właściciela cudzego zadania); commit rezerwacji nie przechodzi przez haki, więc skrypt woła je sam. Kod 3 to odmowa. Puste — bez sprawdzenia.
+message_check: ""                               # TASK_RESERVE_MESSAGE_CHECK
+
+# Skrypt dziennika zdarzeń — porażka rezerwacji zostawia w nim wpis przebieg_synchronizacji z wynikiem blad.
+events_append: tools/events/append.py           # TASK_RESERVE_EVENTS_APPEND

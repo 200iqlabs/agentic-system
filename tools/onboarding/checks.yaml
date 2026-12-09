@@ -1,0 +1,150 @@
+# The foundation's onboarding checks — neutral towards any company, in English.
+#
+# Every entry says what is checked, what its absence blocks and which step removes it; the probe
+# decides on every call whether it is in place. The company's checks lie in <company>/onboarding/*.yaml
+# and each department's in <department>/onboarding/*.yaml — one file per onboarding block, in Polish
+# there. The entry's shape and the probe kinds: README.md beside this file.
+schema: onboarding-checks/1
+description: "Foundation onboarding checks — station, person and organisation; read by tools/onboarding/onboarding.py."
+checks:
+  # --- station ------------------------------------------------------------------------------------------
+  - id: station-identity
+    scope: station
+    step: onboarding:people
+    what: "The station file names a person from the people registry, and the station's git e-mail belongs to that person."
+    effect: "Reports, confirmations and task ownership on this station go to nobody, or to the wrong person."
+    fix: "tools/py tools/people/identity.py --init <id>, then add the station's git e-mail to the person's `git_identities` in the people registry."
+    blocks: [sa-tasks]
+    probe: {kind: command, run: identity, ok: [0], missing: [1]}
+
+  - id: station-git-hooks
+    scope: station
+    step: setup
+    what: "The repository's git hooks (pre-commit, post-commit, post-checkout, post-merge) are installed in this checkout."
+    effect: "Boards, indexes and the close pass are not computed on commit."
+    fix: "`core.hooksPath` unset: bash tools/hooks/install.sh. `core.hooksPath` set (the installer then refuses): put the hooks the reason names in that folder as executable files running tools/hooks/<hook> — in this repository the tracked wrappers in .githooks/ (git checkout -- .githooks restores them)."
+    probe: {kind: git_hooks, hooks: [pre-commit, post-commit, post-checkout, post-merge]}
+
+  - id: station-settings-block
+    scope: station
+    step: setup
+    what: "The generated block of the harness settings matches its sources."
+    effect: "Session hooks (system state, skill lessons) do not run, or run from an old version."
+    fix: "tools/py tools/settings/settings.py build --config tools/settings/config.yaml"
+    probe: {kind: command, run: settings-check, ok: [0], missing: [1]}
+
+  - id: station-skill-links
+    scope: station
+    step: setup
+    what: "Every skill of the repository is linked where the harness loads skills from."
+    effect: "A skill with no link is invisible to the harness and cannot be started by name."
+    fix: "tools/sync-skills.sh"
+    probe: {kind: skill_links, dir: .claude/skills}
+
+  - id: station-search
+    scope: station
+    step: onboarding:station
+    what: "The station's Python has SQLite with FTS5."
+    effect: "The repository search exits with code 3 and the agent falls back to git grep."
+    fix: "Use a Python build whose sqlite3 module has FTS5 (tools/py picks the interpreter)."
+    probe: {kind: sqlite_fts5}
+
+  # --- person -------------------------------------------------------------------------------------------
+  - id: person-entry
+    scope: person
+    step: onboarding:people
+    what: "The person has an entry in the people registry."
+    effect: "Reports, messages and task ownership do not know the person."
+    fix: "Add the person's entry to the people registry, then run tools/py tools/people/check.py"
+    blocks: [sa-tasks]
+    probe: {kind: person_field, field: role, present: true}
+
+  - id: person-departments
+    scope: person
+    step: onboarding:people
+    what: "The people registry says which departments the person works in (`departments`)."
+    effect: "It is unknown which department onboarding applies to the person."
+    fix: "Ask the person, write `departments` in their entry, then run tools/py tools/people/check.py"
+    probe: {kind: person_field, field: departments, present: true}
+
+  - id: person-task-owner
+    scope: person
+    step: setup
+    what: "The person is one of the task contract's owners."
+    effect: "The person cannot own a task, and /today does not know them."
+    fix: "Add the person's id to `owners` in the task contract."
+    blocks: [sa-tasks]
+    probe: {kind: yaml_value, path: "{task_contract}", key: owners, contains: "{person}"}
+
+  # --- organization -------------------------------------------------------------------------------------
+  - id: org-company
+    scope: organization
+    step: setup
+    what: "The task contract declares the company (`company:`), and the company's folder holds its declaration (company.yaml)."
+    effect: "The company is required: without it the people registry, the company's onboarding blocks and its skills have no home."
+    fix: "Declare the company in the task contract (`company: <folder>`) and write `<folder>/company.yaml` (the setup skill does both)."
+    probe: {kind: company, file: company.yaml}
+
+  - id: org-id-prefix
+    scope: organization
+    step: setup
+    what: "New task ids can be handed out in the contract's `id_scheme`: under `entity-random` the company declares its `prefix` (company.yaml); under `sequential` the contract carries the organisation's own `id_prefix`, not the template's REPO."
+    effect: "No task can be numbered (entity-random), or task ids look like any other repository's made from the template, so a session elsewhere cannot tell whose task it holds (sequential)."
+    fix: "entity-random: write `prefix: <word>` into the company's company.yaml; sequential: set `id_prefix` in the task contract. `tools/py tools/tasks/id_alloc.py check` names what is missing."
+    blocks: [sa-tasks]
+    probe: {kind: command, argv: [tools/tasks/id_alloc.py, check, --root, "{root}", --schema, "{task_contract}"], ok: [0], missing: [1]}
+
+  - id: org-example-entity-removed
+    scope: organization
+    step: setup
+    what: "The template's example entity is gone from the task contract."
+    effect: "The template's fictional entity stays in the registry, on the boards and in the reports."
+    fix: "Remove the example entity, its index row and the `template_example_entity` key (the setup skill does it)."
+    probe: {kind: yaml_value, path: "{task_contract}", key: template_example_entity, absent: true}
+
+  - id: org-people-registry
+    scope: organization
+    step: setup
+    what: "The people registry exists."
+    effect: "Nobody resolves to a person: identities, channels and task owners are unknown."
+    fix: "Restore company/people.yaml from the release this repository was made from — it ships with an empty `people: []`. People's entries come in onboarding (tools/py tools/people/register.py add …)."
+    blocks: [sa-tasks]
+    probe: {kind: file, path: "{people_registry}"}
+
+  # --- organization: the startup tasks (the onboarding skill's Step 3) ------
+  - id: org-startup-tasks
+    scope: organization
+    step: onboarding:startup
+    what: "The startup tasks the release brings as templates — the company's and each department's — are written into this repository's task registry."
+    effect: "Work longer than a question (the company's profile with its brand and who decides what, the first steps of the daily work, the first review, the brand beyond the website, a box's first tasks) has no task, so nobody is reminded of it."
+    fix: "Step 3 of /sa-onboarding, *Startup tasks*: tools/py tools/tasks/seed.py apply --home all, after the person's entry, departments and the settings are written. In the vendor's repository nothing waits."
+    probe: {kind: command, argv: [tools/tasks/seed.py, check, --root, "{root}", --home, all], ok: [0], missing: [1]}
+
+  # --- organization: the content blocks of the onboarding skill (Step 4); none of them blocks a skill -----
+  # The company's profile and its people (blocks 1 and 2) have no check on purpose: the conversation keeps to what
+  # the system cannot work without, and a startup task carries them (tools/tasks/seed/company/), so `next` and the
+  # session-start message never send the person to them. The task says what to gather and where it goes.
+  - id: org-work
+    scope: organization
+    step: onboarding:work
+    what: "The way the company works is written: the meeting cadence, what meetings are recorded with, where transcripts land, what holds what was settled."
+    effect: "The agent does not know where meeting transcripts come from or whether the note or the system holds what was settled."
+    fix: "Run the `work` block of /sa-onboarding — the answers go to the home of the placement kind `company-work`."
+    probe: {kind: placement_home, home: company-work}
+
+  - id: org-boundaries
+    scope: organization
+    step: onboarding:boundaries
+    what: "The company's boundaries are written: what the system must not do, its sensitive data and the places that must not be read."
+    effect: "The agent knows only the foundation's no-read rules, not what this company keeps away from it."
+    fix: "Run the `boundaries` block of /sa-onboarding — the answers go to the home of the placement kind `company-boundaries`; a ban that binds every session becomes a rule of the company's store too."
+    probe: {kind: placement_home, home: company-boundaries}
+
+  - id: org-agreements
+    scope: organization
+    step: onboarding:boundaries
+    what: "The agreements register has an entry for the non-disclosure agreement and one for the data processing agreement — concluded with a document, \"does not apply, because …\", or in preparation with the task that settles it."
+    effect: "Data about third parties comes in while the law usually expects these agreements first; nothing is refused, but nobody has settled it."
+    fix: "Run the `boundaries` block of /sa-onboarding: an entry per agreement in the home of the placement kind `company-agreements`; an agreement not yet in place gets a task, and its entry says it is in preparation with that task."
+    informs: [sa-ingest]
+    probe: {kind: placement_home, home: company-agreements, where: {"umowy[].rodzaj": [nda, dpa]}}

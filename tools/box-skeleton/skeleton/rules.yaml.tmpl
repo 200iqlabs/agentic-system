@@ -1,0 +1,12 @@
+# Magazyn reguł domu „{{NAME}}” — reguły pracy działu spisane z decyzji i z poprawek operatora, rekord po rekordzie. Obowiązuje przy pracy w dziale, czytany razem z jego status.md.
+#
+# Schemat, stany i dodawanie reguły: tools/rules/README.md. Walidacja: tools/py tools/rules/validate.py. Pusta lista reguł to poprawny, działający magazyn; `covering_role` to rola z rejestru osób albo `unsettled`, o którym walidator ostrzega.
+
+schema: rule-store/1
+home: {{NAME}}
+covering_role: {{OWNER_ROLE}}
+last_updated: {{DATE}}
+description: >-
+  Reguły pracy działu {{NAME}}.
+
+rules: []

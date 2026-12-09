@@ -1,0 +1,4 @@
+# Konfiguracja startowa repozytorium klienta (tools/_client/), na liście `keep` aktualizacji z szablonu. Wartości wspólne całego repozytorium — te, których potrzebuje kilka narzędzi naraz, więc nie należą do żadnego z nich. Czyta je czytnik obok (tools/deployment/deployment.py); zmienna podana w komentarzu przy kluczu nadpisuje wartość na jednej stacji albo w teście. Opis: tools/deployment/README.md.
+
+# Gałąź główna repozytorium na originie — na nią rezerwuje się numery zadań i decyzji, z nią scala się sesja w chmurze i synchronizacja, od jej czubka liczą się powiadomienia i sprawy heartbeatu. Czytają ją wszystkie narzędzia przez deployment.main_branch(); żadne nie ma własnego klucza gałęzi. Repozytorium klienta zaczyna na `main`; wdrożenie, które prowadzi inną gałąź główną, wpisuje tu jej nazwę razem ze zmianą nazwy gałęzi na originie i na każdej stacji.
+main_branch: main                    # DEPLOYMENT_MAIN_BRANCH

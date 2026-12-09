@@ -1,0 +1,18 @@
+# Blok onboardingu pudełka „wdrożenie narzędzi” — wartości, które narzędzia działu biorą z wdrożenia, a nie z kodu: identyfikator wspólny wszystkim stacjom w zacommitowanym `deployment.yaml` obok narzędzia, sekret stacji w jej `.env` (standard: tools/README.md → Where a value lives).
+# Czyta go tools/onboarding/onboarding.py (warstwa działu; kształt wpisu i rodzaje sond: tools/onboarding/README.md). Pytania do osoby: extensions/sa-onboarding.md działu, sekcja „Blok wdrożenie narzędzi”.
+# Narzędzie działu, którego wartość zależy od wdrożenia, kładzie jej klucz w swoim `deployment.yaml` bez wartości — tylko tak sonda niżej go widzi. Narzędzie z sekretem stacji dopisuje tu własne sprawdzenie zakresu `station`, którego sonda pyta tam, gdzie klucz naprawdę leży na tym wdrożeniu: `env_present` dla `.env` narzędzia, polecenie sprawdzające rejestrację dla klucza w rejestracji serwera MCP — sonda szukająca w `.env` klucza, który żyje w rejestracji serwera, zgłasza fałszywy brak.
+# `blocks` dopisuje skill działu, który woła narzędzie, w zmianie, w której powstaje; do tego czasu sprawdzenia bloku są w tle raportu.
+schema: onboarding-checks/1
+description: "Onboarding pudełka {{NAME}}, blok wdrożenie narzędzi — klucze bez wartości w `deployment.yaml` narzędzi działu."
+checks:
+  - id: "{{PREFIX}}-wdrozenie-wartosci"
+    scope: organization
+    step: "box:{{NAME}}"
+    what: "Żaden `deployment.yaml` narzędzi działu (`tools/<tool>/deployment.yaml`) nie ma klucza bez wartości."
+    effect: "Narzędzie działu zatrzymuje się przy pierwszym użyciu komunikatem o braku identyfikatora, a skille, które je wołają, nie robią swojej pracy."
+    fix: "Dla klucza, który sonda wypisze (plik, linia, klucz), zapytaj osobę o wartość jej wdrożenia — identyfikator bazy, tabeli, przestrzeni — i wpisz ją w `deployment.yaml` narzędzia; sekretu nie wpisuje się tam i nie pyta o niego w rozmowie: osoba kładzie go sama w `.env` stacji."
+    probe:
+      kind: command
+      argv: [git, grep, --untracked, -n, -E, '^[A-Za-z0-9_.-]+:[[:space:]]*("")?[[:space:]]*(#.*)?$', --, "{department}/tools/*/deployment.yaml"]
+      ok: [1]
+      missing: [0]

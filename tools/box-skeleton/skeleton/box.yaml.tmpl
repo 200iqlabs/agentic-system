@@ -1,0 +1,19 @@
+# Znacznik działu {{NAME}} — po tym pliku narzędzia fundamentu znajdują dział (układ encji, tools/tasks/layout.py), bez listy działów w kodzie.
+# Co znaczy każdy klucz, czy jest wymagany, co robią narzędzia bez niego i kto go czyta: kontrakt kluczy w szkielecie działu (`_template.md` w folderze działów, sekcja „The keys of the marker”). Wartości domyślnych fundamentu tu nie ma: klucz pominięty bierze wartość z jej domu, więc zmiana w fundamencie dochodzi do każdego działu od razu.
+name: {{NAME}}
+prefix: {{PREFIX}}
+{{#PROCESSES}}
+# Procesy działu, kebab-case — skill procesu nazywa się `{{PREFIX}}-<process>-<work>` i bierze proces za obszar odpowiedzialności (skills/sa-skill-creator/contract.md, część 2).
+processes: {{PROCESSES}}
+{{/PROCESSES}}
+{{^PROCESSES}}
+# processes: [<process>, …]  # procesy działu z mapy procesów, kebab-case — dopisz, gdy będą znane; bez klucza walidator skilli nie sprawdza nazw skilli wobec procesów
+{{/PROCESSES}}
+# Część działu w jednym dzienniku zdarzeń — pusta na start: skill, rola albo skrypt działu, który zaczyna pisać do dziennika, dopisuje tu swój wiersz w tym samym commicie, a narzędzie spoza działu, którego awarie liczą się w jego pracy, swoje `counted_failures` (tools/events/README.md).
+ledger:
+  writers: []
+  counted_failures: []
+# Klucze opcjonalne — odkomentuj, gdy dział ich potrzebuje; znaczenie i wartości w kontrakcie kluczy wyżej.
+# number_prefix:       # prefiks numerów zadań i decyzji działu, gdy ma być inny niż prefiks skilli i ról ({{PREFIX}}) — bez klucza numery biorą `prefix`
+# collections:          # kolekcje encji działu poza projektami: <directory>: {shape: folder, anchor: <file>.md} albo {shape: file}
+# uses:                 # narzędzia i serwery MCP innego działu, z których ten korzysta: [<name>@<DEPARTMENT>]

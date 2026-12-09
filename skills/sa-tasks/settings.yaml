@@ -1,0 +1,18 @@
+# The modes a deployment picks for this skill in its extension file, under `## Settings`
+# (one ```yaml block). Read with: tools/py tools/extensions/extensions.py settings sa-tasks
+# [--department <name>] — the default, then the company's value, then the department's.
+# The contract of this file: tools/extensions/SPEC.md → Settings.
+settings:
+  new_task_owner:
+    description: >-
+      Who owns a new task when the conversation does not say. `ask` — the person is asked;
+      `station` — the station's person (`person:` in CLAUDE.local.md), without asking.
+    values: [ask, station]
+    default: ask
+  new_task_start:
+    description: >-
+      The `start` of a new task. `empty` — nobody picked it up yet; `tomorrow` — tomorrow's date,
+      a plan: the task shows from that day. There is no `today`: it would make every new task one
+      already picked up.
+    values: [empty, tomorrow]
+    default: empty

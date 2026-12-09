@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Post-checkout hook. Two jobs, in this order:
+#
+#   1. Git LFS's own post-checkout — when the repository keeps files in Git LFS (a tracked
+#      .gitattributes names `filter=lfs`) and git-lfs is on PATH. Git LFS writes a hook of this
+#      name into every repository it touches, and the installers (tools/hooks/install.sh) put
+#      this one in its place, so this one runs Git LFS's command itself: installing it never
+#      loses what Git LFS does here (it marks lockable files read-only).
+#   2. Relinking the skills — tools/sync-skills.sh, quietly. Skills, roles and department tools
+#      reach the agent harnesses as links that script makes; a checkout that adds, moves or
+#      removes one leaves them stale until it runs again. Installed on every station by the
+#      normal setup, so a new machine needs no step of its own.
+#      Only after a checkout of a branch or commit: a checkout of files (`git checkout -- <path>`,
+#      `git restore`, third argument 0) changes no skill, and the script takes seconds. Not in
+#      the middle of a rebase or a bisect either: the script may rewrite a tracked file (the
+#      .gitignore block of skills), and a changed file there can stop the next step of either.
+#
+# Never fails the checkout: git takes this hook's exit status as the checkout's. A tree
+# without the script is left as it is. Installed by tools/hooks/install.sh; .githooks/post-checkout
+# runs this file where core.hooksPath points at .githooks.
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$root" || exit 0
+
+if command -v git-lfs >/dev/null 2>&1 &&
+  git grep -q -F -e filter=lfs -- .gitattributes '*/.gitattributes' 2>/dev/null; then
+  git lfs post-checkout "$@" || true
+fi
+
+[ "${3:-1}" = 1 ] || exit 0
+git_dir=$(git rev-parse --git-dir 2>/dev/null) || exit 0
+for state in rebase-merge rebase-apply BISECT_LOG; do
+  [ -e "$git_dir/$state" ] && exit 0
+done
+
+if [ -f tools/sync-skills.sh ]; then
+  bash tools/sync-skills.sh >/dev/null 2>&1
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "post-checkout: tools/sync-skills.sh exited $status - run it to see why (the checkout itself is done)" >&2
+  fi
+fi
+exit 0

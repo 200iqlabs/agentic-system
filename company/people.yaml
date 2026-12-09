@@ -1,0 +1,28 @@
+# People registry of this repository.
+#
+# Last updated: 2026-12-05
+# Review cycle: with every new person or new station (tools/people/check.py keeps watch)
+#
+# The one source of truth about the people working with this repository: who they are for the system (the id from
+# the task contract), what they answer for, which git identities sign their commits, how to reach them and how they
+# want to be spoken to.
+#
+# Scripts read it, not the model — through the reader tools/people/people_registry.py:
+#   * tools/people/regen_team.py — the generated region in company/team.md,
+#   * tools/people/check.py      — every task owner and every recent commit author has an entry,
+#   * tools/people/identity.py   — who uses this station (the file CLAUDE.local.md).
+# Schema, optional fields and commands: tools/people/README.md.
+#
+# Rules:
+#   * every entry has five fields (id, role, git_identities, channels, preferences); what is not known is written
+#     `unsettled` — a field is never left out and a value is never guessed,
+#   * `id` as in `owners` of tools/tasks/schema.yaml; the shared owner is not a person and has no entry,
+#   * `role` names a function, not a name,
+#   * a git identity is an e-mail address, and one address belongs to one person,
+#   * a channel gets an `address` only when the address is stable and not a secret.
+#
+# Starts empty. Each person adds their own entry during onboarding (/sa-onboarding):
+#   tools/py tools/people/register.py add --id <id> --role "<role>" …   (prints the plan; the same with --write applies it)
+# After a change: tools/py tools/people/regen_team.py && tools/py tools/people/check.py
+
+people: []

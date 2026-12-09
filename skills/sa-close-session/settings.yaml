@@ -1,0 +1,38 @@
+# The modes a deployment picks for this skill in its extension file, under `## Settings`
+# (one ```yaml block). Read with: tools/py tools/extensions/extensions.py settings sa-close-session
+# [--department <name>] — the default, then the company's value, then the department's.
+# The contract of this file: tools/extensions/SPEC.md → Settings.
+settings:
+  last_close_trailer:
+    description: >-
+      The name of a commit trailer that marks a close. Empty — the last close is the most recent
+      commit that changed an `_index.md`. Set — it is the most recent commit carrying
+      `<name>: YYYY-MM-DD`, and the commits of Step 8 carry it.
+    type: text
+    default: ""
+  new_tasks:
+    description: >-
+      What Step 3 does with an open matter the session left that no task covers. `none` — it is
+      named in the summary; `propose` — it is proposed as a new task with its evidence and created
+      on the person's yes.
+    values: [none, propose]
+    default: none
+  sweep:
+    description: >-
+      What Step 6 does with the stale-data candidates. `task` — one task listing them for a later
+      session; `ask` — one question per candidate now, with an update from a named source among
+      the options.
+    values: [task, ask]
+    default: task
+  hook_installer:
+    description: >-
+      The installer that writes this checkout's git hook starters — the check of the starters
+      names it, and the skill gives its command to the person; it never runs it.
+    type: text
+    default: tools/hooks/install.sh
+  hook_names:
+    description: >-
+      The hooks whose starters the check expects, separated by spaces — those the installer
+      writes.
+    type: text
+    default: pre-commit post-commit commit-msg post-checkout post-merge

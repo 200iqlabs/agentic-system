@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Thin wrapper that runs the tracked hook implementation in tools/hooks/.
+#
+# Must be a REGULAR executable file, not a symlink: this repo is checked out
+# with core.symlinks=false (Windows), where a tracked symlink lands as a plain
+# text file git cannot spawn ("cannot spawn .githooks/pre-commit"). Keeping the
+# real logic in tools/hooks/pre-commit avoids duplicating it here.
+set -euo pipefail
+exec bash "$(git rev-parse --show-toplevel)/tools/hooks/pre-commit" "$@"

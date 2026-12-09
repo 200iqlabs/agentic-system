@@ -1,0 +1,42 @@
+# Sekrety i klucze — nigdy w gicie (wartość stacji leży w `.env` obok narzędzia, tools/README.md → „Where a value lives”).
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+*.p12
+service-account.json
+*-sa.json
+*service-account*.json
+.secrets/
+
+# System, edytory, Python.
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+__pycache__/
+*.pyc
+
+# Stan stacji i lokalne pliki harnessu — fakt o tej maszynie, nie o repozytorium.
+.claude/settings.local.json
+CLAUDE.local.md
+/AGENTS.override.md
+logs/
+
+# Inboks i brudnopis w korzeniu — poza gitem z założenia (rdzeń → Entity Context Management); README zostaje.
+/inbox/*
+!/inbox/README.md
+/scratch/
+
+# Stan narzędzi fundamentu, który narzędzia piszą same.
+/.graph/
+/tools/context-graph/.state/
+/tools/search/.state/
+/tools/tasks/.state/
+/tools/.py-answer
+# Plik przejściowy skryptu dowiązań skilli, który przepisuje .gitignore (tools/skill-links/link.sh).
+.gitignore.tmp
+
+# Dowiązania skilli, ról i narzędzi działów dopisuje tu sam skrypt dowiązań (tools/sync-skills.sh) w bloku, który oznacza nagłówkiem.

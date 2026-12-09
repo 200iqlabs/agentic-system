@@ -1,0 +1,18 @@
+# Konfiguracja startowa repozytorium klienta (tools/_client/), na liście `keep` aktualizacji z szablonu. Konfiguracja narzędzia katalogu encji (tools/catalog/) — generatora sekcji AUTO-CATALOG, sprawdzenia obecności opisu i migracji opisów z catalog.md do nagłówków plików; bez wyłączeń i bez katalogów z indeksem generowanym poza repozytorium, dopóki wdrożenie ich nie wpisze. Opis narzędzia i poleceń: tools/catalog/README.md.
+#
+# Reguł „które podkatalogi dostają jeden wiersz zamiast wiersza na plik” i „które pliki są strukturalne” tu NIE ma: narzędzie czyta je z konfiguracji lintera wskazanej niżej (`catalog_exclude_dirs`, `self_index_marker`, `structural_files`) — jedna definicja, z której korzystają i check #1 lintera, i generator, więc nie mogą się rozjechać.
+
+# Po co: skąd brać reguły katalogowania folderami (klucze wyżej) — jeden dom, konfiguracja lintera.
+lint_config: tools/context-lint/config.yaml
+
+# Po co: kontrakt zadań, z którego moduł układu encji (tools/tasks/layout.py) wyznacza encje — ten sam, który czytają generator rejestru zadań, linter i graf powiązań.
+task_schema: tools/tasks/schema.yaml
+
+# Po co: katalogi encji, których pliki katalog listuje per plik i które dlatego muszą nieść `description` w nagłówku. Nazwy katalogów na dowolnym poziomie encji — `CLIENT/PROJECT/data/` liczy się tak samo jak `data/` encji (to samo rozumienie co `verified_scope.dirs` lintera). Pusta lista wyłącza sprawdzenie w ciszy.
+listed_dirs: [data, deliverables]
+
+# Po co: poddrzewa wyłączone z wymogu opisu, każde z powodem. Wyjątek bez powodu jest błędem konfiguracji — nieodróżnialny od przeoczenia, i nikt później nie rozstrzygnie, czy nadal obowiązuje (ta sama zasada co przy wyjątkach lintera). Wyłączenie dotyczy wyłącznie wymogu opisu: generator dalej listuje te pliki w sekcji, a migracja przenosi ich opisy z katalogu. Pusta mapa: żadnego wyłączenia.
+description_exclude: {}
+
+# Po co: katalogi, których `_index.md` jest GENEROWANY skryptem spoza tego repozytorium i nadpisywany przy każdym przebiegu — opis wpisany do takiego indeksu znika przy następnym imporcie. Migracja opisów wiersza podkatalogu pomija wtedy `_index.md` i wpisuje opis do jego ręcznie pisanego `README.md` (istniejącego albo nowego). Ścieżka katalogu → powód; wpis bez powodu jest błędem konfiguracji, z tej samej przyczyny co przy `description_exclude`. Generator czyta oba źródła jak dotąd (indeks, potem `README.md`) i niczego tu nie zmienia. Pusta mapa: żadnego takiego katalogu.
+generated_indexes: {}

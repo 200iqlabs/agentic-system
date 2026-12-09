@@ -1,0 +1,473 @@
+# Rozpiska rozmieszczenia fundamentu — gdzie leży każdy rodzaj materiału, który ma każde wdrożenie.
+#
+# Format: rodzaj materiału → dom · reguła odczytu · świeżość · kierunek synchronizacji, plus ścieżki (`match`), po których sprawdzenie poznaje dom. Reguła ogólna szeroko łapie wszystko, szczegółowa konkretyzuje — ten plik jest ogólny, węższe leżą obok swoich poziomów: Firma w `company/placement.yaml`, dział w `departments/<DEPARTMENT>/placement.yaml`. Kontrakt pliku, symbole zastępcze i sprawdzenie: tools/placement/README.md.
+#
+# Każdy wiersz spisuje regułę, która obowiązuje gdzie indziej (`source`) — plik jej nie ustanawia. Sprzeczność z `source` rozstrzyga `source`; popraw wtedy ten plik. Ścieżek, encji ani systemów Firmy i działów tu nie ma (reguła `pudelko-nie-kopiuje-fundamentu`): to, co zależy od repozytorium, dają symbole zastępcze — {entity}, {department}, {company}, {registry} — z kontraktu zadań. Plik idzie do każdego wdrożenia, więc nie ma w nim też osób, numerów zadań i decyzji ani ścieżek jednego wdrożenia: `source` mówi, gdzie reguła obowiązuje i dlaczego rodzaj tak leży, a kto, kiedy i którą decyzją ustalił dom rodzaju we wdrożeniu, zapisuje jego rozpiska Firmy.
+#
+# `read`: default — czytany bez pytania; on_demand — czytany, gdy zadanie go dotyczy; never — nie
+# czytać bez wyraźnej prośby (wiersz mówi w `bridge`, którędy dociera to, co w nim ważne); outside —
+# poza repozytorium. Kolejność wierszy ma znaczenie tylko dla raportu: plik liczy się do pierwszego.
+
+schema: placement/1
+last_updated: 2026-11-01
+
+kinds:
+  # ── Encja: układ folderu (rdzeń → Entity Context Management) ─────────────────────────────
+  # `{entity}` to każda encja z układu: Firma, działy, ich projekty i encje kolekcji — także projekt Firmy
+  # (`{company}/projects/<PROJECT>/`) i encja kolekcji Firmy (kolekcje deklaruje `company.yaml`). Tych wierszy
+  # nie powtarza się dla projektu Firmy: jego pliki mają dom tak jak pliki projektu działu.
+
+  - kind: entity work state — what is done, who we wait on, the narrative
+    home: <ENTITY>/status.md
+    match: ["{entity}/status.md"]
+    read: default — w całości, pierwszy, przed propozycją następnego kroku
+    freshness: próg `freshness_days` z konfiguracji lintera
+    source: FOUNDATION.md → Status Protocol
+
+  - kind: closed status-board rows older than the threshold
+    home: <ENTITY>/status_archive.md
+    match: ["{entity}/status_archive.md"]
+    read: never — tylko na pytanie o historię zamknięć
+    bridge: nic do wydobycia — wiersz zamknięty jest nagłówkiem z odsyłaczem do pliku w data/, a przenosi go przebieg zamknięcia po commicie
+    source: FOUNDATION.md → Status Protocol → Closed rows age out
+
+  - kind: entity file map
+    home: <ENTITY>/catalog.md
+    match: ["{entity}/catalog.md"]
+    read: on_demand — jako mapa, nigdy jako stan
+    source: FOUNDATION.md → Index Protocol
+
+  - kind: entity card — the project's anchor
+    home: <ENTITY>/project.md
+    match: ["{entity}/project.md"]
+    read: on_demand
+    source: departments/_template.md → Project; ustawienie `layout` w konfiguracji lintera
+
+  - kind: source provenance file — what was fetched, from where, when and by which command, the language, identifier traps
+    home: <ENTITY>/data/zrodla/POCHODZENIE.md
+    match: ["{entity}/data/zrodla/POCHODZENIE.md"]
+    read: on_demand — przed każdym pobraniem i odświeżeniem źródła
+    source: tekst źródłowy pobrany z zewnątrz trzeba móc odświeżyć tą samą komendą i sprawdzić, co zmienił autor źródła, więc pochodzenie każdego pliku źródłowego — skąd, kiedy, jaką komendą, w jakim języku — leży w jednym pliku obok źródeł encji
+
+  - kind: source text fetched from outside — a statute, directive, guidelines, a third party's policy, research material
+    home: <ENTITY>/data/zrodla/, przy kilku tematach data/zrodla/<topic>/, z wierszem w POCHODZENIE.md; tekstu, który leży już w źródłach innej encji, nie pobiera się drugi raz — notatka wskazuje tamtą kopię polem `zrodla`
+    match: ["{entity}/data/zrodla/**"]
+    read: on_demand — notatka z wnioskami wskazuje źródła polem `zrodla`, a po zmianie źródła graf powiązań (`links`) wypisuje notatki do przejrzenia
+    sync: lustro ręczne — odświeżenie tą samą komendą, osobnym commitem, żeby różnica pokazała, co zmienił autor źródła
+    source: FOUNDATION.md → Entity Context Management (notatka z data/ wskazuje swoje oryginały polem `zrodla`); tekst leży raz, w źródłach encji, która go pobrała — druga kopia w innej encji rozjechałaby się z pierwszą przy odświeżeniu
+
+  - kind: entity register of recurring duties — the duty, its basis, the statutory deadline, who performs it, what is ours and the recurring task that carries it
+    home: <ENTITY>/data/duties.yaml w encji, która niesie obowiązek (Firma dla obowiązków całej firmy, dział dla obowiązków swojej funkcji); kadencję i najbliższy termin niesie tylko zadanie
+    match: ["{entity}/data/duties.yaml"]
+    read: on_demand — przez sprawdzenie „obowiązek bez żywego zadania” w raporcie /today (tools/tasks/checks.py; miejsce rejestru i nazwy pól wpisu — `duties` w tools/tasks/checks.yaml)
+    source: tools/tasks/README.md (obowiązek powtarzalny ma wpis w rejestrze encji, która go niesie); tools/tasks/checks.yaml → duties — obowiązek bez żywego zadania zgłasza raport /today, więc kadencję i termin niesie tylko zadanie
+
+  - kind: changelog of a product without a repository of its own
+    home: <DEPARTMENT>/data/changelog.md działu produktu; produkt z własnym repozytorium trzyma dziennik tam, a dział ma wiersz `outside`
+    match: ["{department}/data/changelog.md"]
+    read: on_demand
+    source: dziennik zmian leży tam, gdzie produkt — produkt bez własnego repozytorium ma go w dziale, który go prowadzi, a produkt z repozytorium — w nim, żeby dziennik zmieniał się w tym samym miejscu co produkt
+
+  - kind: brief for a session in another repository or for a new chat — text an agent writes for another session, with a contract block
+    home: <ENTITY>/data/zlecenia/ encji, której pracy dotyczy; nie deliverables/ (tekst dla kogoś spoza firmy), outputs/ ani archive/
+    match: ["{entity}/data/zlecenia/**"]
+    read: on_demand — gdy praca dotyczy zlecenia albo meldunku z niego
+    source: FOUNDATION.md → Task Registry → Tasks handed to a session in another repository; zlecenie dotyczy pracy encji, więc leży w jej data/, a nie wśród tekstów dla odbiorcy spoza organizacji ani analiz agentów doradczych
+
+  - kind: one-off measurement or run script — code that computed the result of one study, measurement or run and lies beside it, so the result can be reproduced
+    home: <ENTITY>/data/<study>/, obok wyniku i notatki, którą policzył; skrypt użyty drugi raz — w innym badaniu albo przez skill — idzie do tools/<slug>/ działu jako narzędzie działu
+    match: ["{entity}/data/**/*.py", "{entity}/data/**/*.js", "{entity}/data/**/*.mjs", "{entity}/data/**/*.cjs", "{entity}/data/**/*.ts", "{entity}/data/**/*.sh", "{entity}/data/**/*.ps1"]
+    read: on_demand — gdy trzeba powtórzyć albo sprawdzić wynik; jak go uruchomić, mówi notatka wyniku
+    source: skrypt, który policzył wynik jednego badania, leży obok wyniku, żeby dało się go powtórzyć i sprawdzić, a użyty drugi raz staje się narzędziem działu — wiersz narzędzia działu niżej w tym pliku
+
+  - kind: entity subfolder rules file — the local working contract of one folder in data/ or deliverables/ (source-of-truth router, base rules, file package contract)
+    home: <ENTITY>/data/<folder>/AGENTS.md albo <ENTITY>/deliverables/<folder>/AGENTS.md, z CLAUDE.md obok (jedna linia `@AGENTS.md`), jak plik reguł działu — bez CLAUDE.md Claude Code pliku sam nie wczytuje
+    match: ["{entity}/data/**/AGENTS.md", "{entity}/data/**/CLAUDE.md", "{entity}/deliverables/**/AGENTS.md", "{entity}/deliverables/**/CLAUDE.md"]
+    read: default — przy pracy w folderze (Claude Code wczytuje CLAUDE.md przy pierwszym odczycie pliku z folderu, Cursor i Antigravity czytają AGENTS.md)
+    source: folder z własnym kontraktem pracy dostaje plik reguł tak jak dział — AGENTS.md z CLAUDE.md obok; wzór — wiersz pliku reguł działu niżej w tym pliku
+
+  - kind: processed, durable entity knowledge
+    home: <ENTITY>/data/
+    match: ["{entity}/data/**"]
+    read: on_demand — swobodnie
+    trust: w zakresie pola `verified` (verified_scope w konfiguracji lintera)
+    freshness: nagłówek `updated:`/`review:` albo linia „Last updated”
+    source: FOUNDATION.md → Entity Context Management
+
+  - kind: work done for a recipient, in Markdown (offer, report, instructions)
+    home: <ENTITY>/deliverables/
+    match: ["{entity}/deliverables/**"]
+    read: on_demand
+    trust: w zakresie pola `verified`
+    source: FOUNDATION.md → Communication Files → The boundary
+
+  - kind: text whose binding version lives outside the repository — terms and policies in the product code, a website, a CMS
+    home: źródło poza repozytorium; w <ENTITY>/data/ odsyłacz z datą wersji, nie kopia tekstu; tekst, który piszemy sami i który nie ma innego źródła, prowadzi się jako Markdown w deliverables/, a PDF w output/
+    read: outside — przez odsyłacz z datą wersji
+    sync: tylko po stronie źródła; przy nowej wersji agent poprawia datę i odsyłacz
+    source: FOUNDATION.md → Context Files & Data Storage Rules, reguła 5 (odsyłacz zamiast kopii) — wiążąca wersja tekstu żyje u źródła, a kopia w repozytorium rozjechałaby się z nią przy pierwszej zmianie
+
+  - kind: decision later work has to follow
+    home: <ENTITY>/decisions/<slug>.md, a decyzja bez encji w registry/decisions/
+    match: ["{entity}/decisions/*.md", "/registry/decisions/*.md"]
+    read: on_demand — swobodnie
+    source: FOUNDATION.md → Decisions
+
+  - kind: entity decision register view — number, date, state and title of each decision with a link to its file
+    home: <ENTITY>/data/rejestr-decyzji.md
+    match: ["{entity}/data/rejestr-decyzji.md"]
+    read: on_demand — plik długi, czyta się filtrem po numerze
+    bridge: generowany z plików decyzji encji narzędziem decyzji (tools/decisions/), nigdy pisany ręcznie; Firma i każdy dział mają widok, a nowa encja — projekt albo nowy dział — dostaje go przy pierwszej decyzji
+    source: tools/decisions/README.md → The view
+
+  - kind: decision number series index — every decision of the repository with its entity, one D and R series
+    home: registry/decisions/_index.md
+    match: ["/registry/decisions/_index.md"]
+    read: never wprost — czytają go synchronizacja gita i narzędzie numeru decyzji; filtrem po numerze, gdy trzeba ustalić encję decyzji
+    bridge: generowany z widoków rejestrów decyzji narzędziem decyzji (polecenie series), nigdy pisany ręcznie
+    source: tools/decisions/README.md → The series register
+
+  - kind: task — owner, due date, priority
+    home: <ENTITY>/tasks/<slug>.md; fundament nie prowadzi zadań, zadanie bez encji ma dom w Firmie (company/tasks/)
+    match: ["{entity}/tasks/*.md"]
+    read: on_demand — przez sekcję AUTO tablicy, raport /today i widok zadań, nie przez skanowanie folderu
+    freshness: okno `start`/`due` w nagłówku zadania
+    source: FOUNDATION.md → Task Registry
+
+  - kind: closed and archived task
+    home: <ENTITY>/tasks/_archive/, także dla zadań bez encji — company/tasks/_archive/
+    match: ["{entity}/tasks/_archive/**"]
+    read: never — z jednym wyjątkiem, martwym odsyłaczem do zadania, który otwiera ten sam plik w archiwum
+    source: FOUNDATION.md → Task Registry → Where a task lives
+
+  - kind: seed task templates of a department — task headers without a number, which `tools/tasks/seed.py` turns into tasks of the department's own registry
+    home: <DEPARTMENT>/seed-tasks/<slug>.md — the default folder of a department's templates; a box script may keep its templates elsewhere and point the tool at them
+    match: ["{department}/seed-tasks/*.md"]
+    read: on_demand — przez `tools/py tools/tasks/seed.py plan|check`, nie przez skanowanie folderu; zadania z wzorów czyta się już jak każde inne, z tablicy encji
+    freshness: wzór jest użyty raz — znacznik `source` zadania mówi, które wzory już poszły; zmiana wzoru po użyciu nie zmienia zadania, które z niego powstało
+    source: tools/tasks/README.md → Zadania startowe — seed.py
+
+  - kind: incoming raw material before processing
+    home: inbox/ w korzeniu repozytorium — jedno wejście materiału, zawartość poza gitem (śledzi się tylko README); żadna encja nie ma własnego inboksu
+    match: ["inbox/**"]
+    read: never — przyjmuje go skrypt, nie czyta się go wprost
+    bridge: przyjęcie skryptem tools/inbox/ (rejestr przyjęć), potem skill sa-ingest — wiedza do data/ encji, oryginał do jej archive/ albo communication/, nagranie i plik ponad próg do magazynu surowca stacji
+    source: FOUNDATION.md → Entity Context Management; tools/inbox/README.md
+
+  - kind: a person's scratch draft — a file written in rough before it becomes material
+    home: scratch/ w korzeniu repozytorium, zawartość poza gitem
+    match: ["scratch/**"]
+    read: never — agent czyta plik dopiero, gdy człowiek go wskaże
+    bridge: człowiek przenosi gotowy plik do inbox/ albo mówi agentowi, że plik jest gotowy
+    source: FOUNDATION.md → Entity Context Management (brudnopis w korzeniu, poza gitem, czytany dopiero, gdy człowiek wskaże plik)
+
+  - kind: raw material original kept outside the repository — a recording or a file over the size threshold
+    home: magazyn surowca stacji poza repozytorium, dopóki Git LFS nie jest włączony w repozytorium; po włączeniu taki plik idzie według wiersza „large file” niżej; notatka w data/ wskazuje go w nagłówku polem zrodla jako przyjecie:<id>
+    read: outside — tylko przez odsyłacz zrodla, gdy notatka nie odpowiada na pytanie
+    sync: tools/py tools/inbox/inbox.py source <link> mówi, gdzie oryginał leży i na której stacji
+    source: FOUNDATION.md → Entity Context Management, akapit o odsyłaczu zrodla; tools/inbox/README.md → The store of raw material; wiersz „large file” niżej w tym pliku
+
+  - kind: large file — a recording, a video, a file over the intake size threshold, a generated image; the same place takes a finished produced file (render, export) whose source and run record stay in git
+    home: "preferencja fundamentu — Git LFS w tym repozytorium: plik leży w folderze swojego rodzaju, a jego treść trzyma Git LFS według reguł `.gitattributes` w korzeniu. Firma albo dział zmienia to miejsce wierszem tego rodzaju w swojej rozpisce (np. SharePoint albo Dysk Google: `read: outside` i odsyłacz w `sync`, a wzorce w `.gitignore` folderu, którego dotyczy); obowiązuje wiersz najwęższego poziomu. Dopóki Git LFS nie jest włączony, duże pliki idą jak dotąd: nagrania i pliki ponad próg z inboksu do magazynu surowca stacji, reszta do gita"
+    read: on_demand — po włączeniu Git LFS plik jest w drzewie roboczym jak każdy inny; na stacji bez git-lfs w jego miejscu leży tekstowy wskaźnik Git LFS
+    sync: Git LFS na GitHubie — kopia każdego pliku poza stacjami; plików, które już są w historii gita, się nie przepisuje (bez `git lfs migrate`)
+    source: miejsce dużego pliku zależy od wdrożenia, więc fundament ustawia preferencję, a Firma albo dział zmienia ją wierszem tego rodzaju w swojej rozpisce (tools/placement/README.md — plik liczy się do wiersza najwęższego poziomu); reguły Git LFS — .gitattributes w korzeniu; próg rozmiaru przyjęcia — tools/inbox/config.yaml → size_threshold_mb
+
+  - kind: raw material after processing
+    home: <ENTITY>/archive/
+    match: ["{entity}/archive/**"]
+    read: never — chyba że ktoś wprost o to poprosi
+    bridge: ekstrakcja przy przyjęciu — to, co ważne, jest już w data/ i status.md
+    source: FOUNDATION.md → Entity Context Management
+
+  - kind: sealed artefact generated for an entity (PDF, script, outgoing file)
+    home: <ENTITY>/output/
+    match: ["{entity}/output/**"]
+    read: never
+    bridge: artefakt powstaje z plików, które się czyta (deliverables/, data/); to, co ustala, wpisuje się do status.md przed zapieczętowaniem
+    source: FOUNDATION.md → Entity Context Management; FOUNDATION.md → Outputs (rozgraniczenie z analizami agentów doradczych w korzeniu)
+
+  - kind: text of a message sent to or received from a party outside the organisation (email, chat, social)
+    home: <ENTITY>/communication/YYYY-MM-DD-<channel>-<person>-<slug>.md
+    match: ["{entity}/communication/**"]
+    read: never — bez wyraźnej prośby
+    bridge: ekstrakcja obowiązkowa — ustalenia do status.md i data/, potem pole `extracted` na true
+    source: FOUNDATION.md → Communication Files
+
+  - kind: home rule store — rules recorded from decisions and operator corrections
+    home: rules.yaml w folderze domu (korzeń, Firma, dział, encja, skill)
+    match: ["rules.yaml", "{entity}/rules.yaml", "**/skills/*/rules.yaml"]
+    read: default — magazyny fundamentu i Firmy wchodzą hookiem startu sesji; magazyn encji przy pracy w niej
+    source: AGENTS.md (korzeń) → Magazyny reguł; tools/rules/README.md
+
+  - kind: archive of a home's rules that bind no more — withdrawn and refused, beside the home's rule store
+    home: rules.archive.yaml obok rules.yaml domu (korzeń, Firma, dział, encja, skill); obok magazynu o innej nazwie — <nazwa>.archive.yaml
+    match: ["rules.archive.yaml", "{entity}/rules.archive.yaml", "**/skills/*/rules.archive.yaml"]
+    read: never — hooki startu sesji i widok domu go nie czytają; regułę z niego pokazuje `tools/py tools/rules/view.py --id <id>`
+    bridge: rekord trafia tam poleceniem zmiany reguł (wycofanie, odrzucenie propozycji); to, co wiąże dziś, stoi w magazynie obok — następcy reguły wycofanej
+    source: tools/rules/README.md → The archive
+
+  - kind: backup of rule store values an update overwrote — what the deployment wrote into the foundation's store and the merge did not carry
+    home: .foundation/rule-store-backups/<date>-<time>.yaml in the root, one file per update run that overwrote a value
+    match: [".foundation/rule-store-backups/**"]
+    read: on_demand — when a person asks what an update took out of the rule store or wants a value back
+    source: tools/template-update/README.md → The rule store is merged
+
+  - kind: placement rule set — this kind of file
+    home: placement.yaml w korzeniu, w folderze Firmy i w folderze działu
+    match: ["placement.yaml", "{company}/placement.yaml", "{department}/placement.yaml"]
+    read: on_demand — gdy nie wiadomo, gdzie zapisać materiał; złączony widok daje `tools/py tools/placement/placement.py view`
+    source: tools/placement/README.md — rozpiska ma trzy poziomy, reguła ogólna łapie wszystko, a szczegółowa konkretyzuje
+
+  - kind: index of a scope's entities or of a self-indexing subtree's files
+    home: _index.md w folderze zakresu, działu, Firmy (jej projekty i kolekcje), kolekcji, rejestru albo poddrzewa
+    match: ["**/_index.md"]
+    read: default — indeks zakresu przed wejściem w encję; poddrzewo przez swój indeks
+    source: FOUNDATION.md → Index Protocol; tools/context-lint/README.md → Self-indexing subtrees
+
+  - kind: scope template — the shape of a new entity
+    home: _template.md w folderze zakresu
+    match: ["**/_template.md"]
+    read: on_demand — przy zakładaniu encji
+    source: FOUNDATION.md → Entity Context Management
+
+  # ── Dział (pudełko) — standardowe ścieżki ────────────────────────────────────────────────
+
+  - kind: department marker and its declaration — prefix, processes, collections
+    home: <DEPARTMENT>/box.yaml
+    match: ["{department}/box.yaml"]
+    read: on_demand — czytają go skrypty fundamentu
+    source: departments/_template.md → box.yaml
+
+  - kind: department card — why the department exists, its scope and boundaries with other departments, brand, people and roles, processes, external systems and a pointer to decisions; no state, tasks, history, file map or rules
+    home: <DEPARTMENT>/department.md — zastępuje kartę project.md z czasów, gdy działy były projektami
+    match: ["{department}/department.md"]
+    read: on_demand — gdy pytanie dotyczy działu jako całości; stan czyta się z status.md, pliki z catalog.md, reguły z AGENTS.md
+    freshness: pole `review` w nagłówku karty — kwartalnie i przy zmianie zakresu, ludzi albo systemów działu
+    source: departments/_template.md → Department (karta działu `department.md` — nigdy stan); skills/sa-new-department/SKILL.md
+
+  - kind: department rules file
+    home: <DEPARTMENT>/AGENTS.md z CLAUDE.md obok (jedna linia `@AGENTS.md`)
+    match: ["{department}/AGENTS.md", "{department}/CLAUDE.md"]
+    read: default — przy pracy w dziale (Claude Code wczytuje go sam przy pierwszym odczycie pliku z folderu działu)
+    source: departments/_template.md → Department (plik reguł działu z CLAUDE.md obok); tools/rules/README.md → Files through which every tool loads the rules
+
+  - kind: department or company skill
+    home: <DEPARTMENT>/skills/<prefix>-<name>/, company/skills/<prefix>-<name>/
+    match: ["{department}/skills/**", "{company}/skills/**"]
+    read: on_demand — dowiązany do edytorów skryptem dowiązań skilli
+    source: FOUNDATION.md → Foundation Skills and Company Content; departments/_template.md → The department's skills
+
+  - kind: department or company tool (code, schemas, station file template)
+    home: <DEPARTMENT>/tools/<slug>/, company/tools/<slug>/ — sekrety w .env obok skryptu, poza gitem
+    match: ["{department}/tools/**", "{company}/tools/**"]
+    read: on_demand
+    source: departments/_template.md → Department (folder tools/ działu); tools/README.md → Where a value lives (sekrety w .env)
+
+  - kind: department or company app — a dashboard or panel a person comes back to, usually a page written by a generator
+    home: <DEPARTMENT>/apps/<slug>/, company/apps/<slug>/ — index.html (strona) i README.md z nagłówkiem (co pokazuje, skąd dane, jak odświeżyć); bez osobnego _index.md, aplikację pokazuje katalog encji; projekt dostaje apps/ wierszem rozpiski działu dopiero przy pierwszej potrzebie
+    match: ["{department}/apps/**", "{company}/apps/**"]
+    read: on_demand — README.md; stronę otwiera człowiek w przeglądarce, agent jej nie czyta
+    bridge: strona jest liczona z plików, które agent czyta — README.md aplikacji mówi z jakich
+    freshness: strona jest migawką z chwili budowy; odświeża ją ponowne uruchomienie generatora, które opisuje README.md
+    source: departments/_template.md → Department (folder apps/); tools/commit-scopes.md → apps — aplikacja leży w apps/ wprost w folderze swojej encji
+
+  - kind: department or company content for a foundation skill (extension point)
+    home: <DEPARTMENT>/extensions/<skill>.md, company/extensions/<skill>.md
+    match: ["{department}/extensions/*.md", "{company}/extensions/*.md"]
+    read: on_demand — przed uruchomieniem skilla, najpierw Firmy, potem działu
+    source: FOUNDATION.md → Foundation Skills and Company Content
+
+  - kind: process run state of one person
+    home: <DEPARTMENT>/state/<process>/<person>/<run>.yaml; proces fundamentu — state/ w korzeniu
+    match: ["{department}/state/**", "state/**"]
+    read: on_demand — przez skrypt stanu, nie w całości
+    source: departments/_template.md → Department (folder state/); tools/state/README.md
+
+  - kind: department onboarding
+    home: <DEPARTMENT>/onboarding/<block>.yaml
+    match: ["{department}/onboarding/*.yaml"]
+    read: on_demand
+    source: departments/_template.md → Department (folder onboarding/); tools/onboarding/README.md → Layers
+
+  - kind: company onboarding — checks of the company's content blocks
+    home: <company>/onboarding/<block>.yaml — jeden plik na blok, wzorem onboardingu działu
+    match: ["{company}/onboarding/*.yaml"]
+    read: on_demand — czyta je narzędzie onboardingu (tools/onboarding/README.md → Layers)
+    source: tools/onboarding/README.md → Layers — Firma jest w każdym wdrożeniu, więc jej bloki treści mają pliki sprawdzeń jak bloki działu, a dom treści każdego bloku daje rozpiska
+
+  - kind: what onboarding collects from a person
+    home: bez folderu na osobę — każda zebrana rzecz idzie do swojego domu — treść firmy do plików wskazanych regułami (np. {company}/data/), pola osoby do rejestru osób, klucze do .env, tożsamość stacji do CLAUDE.local.md; co zebrano i czego brakuje, niesie stan onboardingu osoby
+    read: on_demand — jak w domu treści
+    source: skills/sa-onboarding/SKILL.md — każda zebrana rzecz idzie do swojego domu, bez folderu na osobę, żeby fakt o firmie albo o osobie miał jeden dom, który czytają ci, którzy go potrzebują
+
+  # ── Firma — stałe miejsce (rdzeń → Entity Context Management, kontrakt zadań `company:`) ──
+
+  - kind: company declaration for tools — skill prefix, processes and the collections the company holds besides its projects
+    home: company/company.yaml
+    match: ["{company}/company.yaml"]
+    read: on_demand — czyta go walidator skilli, a klucz `collections` układ encji (`tools/tasks/layout.py`) i ta rozpiska, która przewiduje kartę każdej encji tak zadeklarowanej kolekcji bez wiersza
+    source: FOUNDATION.md → Foundation Skills and Company Content; departments/_template.md → The company's projects and collections
+
+  - kind: people register — git identities, contact channels, preferences
+    home: company/people.yaml, a widok w company/team.md (sekcja generowana)
+    match: ["{company}/people.yaml", "{company}/team.md"]
+    read: on_demand — czytają go potwierdzenia
+    source: tools/people/README.md
+
+  # ── Firma — bloki treści onboardingu fundamentu (skills/sa-onboarding/SKILL.md → Step 4) ──
+
+  - kind: company profile — what it sells and to whom, how it differs from the nearest alternative, which systems it uses and which of them is the source of truth, and its brand — the website the typography, colours and logo are read from
+    id: company-profile
+    home: "{company}/data/company.md"
+    match: ["{company}/data/company.md"]
+    read: on_demand — czyta go skill, który potrzebuje profilu Firmy; zbiera go zadanie startowe Firmy o opisie firmy (tools/tasks/seed/company/describe-the-company-for-the-system.md), nie sprawdzenie onboardingu
+    source: skills/sa-onboarding/SKILL.md → Step 4, blok 1 — domy bloków treści onboardingu fundamentu daje rozpiska
+
+  - kind: company way of working — meeting rhythm, what records the meetings, where recordings and transcripts land, what is the source of truth about agreements
+    id: company-work
+    home: "{company}/data/work.md"
+    match: ["{company}/data/work.md"]
+    read: on_demand — czytają go skille wokół spotkań; sprawdzenie bloku `work` onboardingu liczy plik
+    source: skills/sa-onboarding/SKILL.md → Step 4, blok 3
+
+  - kind: company boundaries — what the system does not do, sensitive data, places not to be read; the prohibitions also stand as rules of the company's store
+    id: company-boundaries
+    home: "{company}/data/boundaries.md"
+    match: ["{company}/data/boundaries.md"]
+    read: on_demand — przy pracy z danymi wrażliwymi i przed odczytem miejsca, którego reguła odczytu nie jest jasna; sprawdzenie bloku `boundaries` onboardingu liczy plik
+    source: skills/sa-onboarding/SKILL.md → Step 4, blok 4
+
+  - kind: company agreement register — the non-disclosure agreement and the data processing agreement, each with its parties, date of signing and document, or with the reason „nie dotyczy” or „w przygotowaniu” and a task
+    id: company-agreements
+    home: "{company}/agreements.yaml"
+    match: ["{company}/agreements.yaml"]
+    read: on_demand — sprawdzenie zgód onboardingu czyta pozycje i przy starcie skilli importu mówi o brakującej, niczego nie blokując
+    source: skills/sa-onboarding/SKILL.md → Step 4, blok 4 — zgody to jeden rejestr umów Firmy, a brak zapisu zgody niczego nie blokuje, system tylko o nim mówi
+
+  - kind: agreement document from the agreement register, kept in the repository — the agreement's text agents can help write and develop, not a scan of the signed file
+    id: company-agreement-documents
+    home: "{company}/data/agreements/<agreement>.md"
+    match: ["{company}/data/agreements/**"]
+    read: on_demand — przez pozycję rejestru umów, która na niego wskazuje
+    source: skills/sa-onboarding/SKILL.md → Step 4, blok 4 — dokument umowy leży w repozytorium albo pod odsyłaczem poza nim, a wskazuje go pozycja rejestru umów
+
+  # ── Rdzeń systemu w korzeniu repozytorium ───────────────────────────────────────────────
+
+  - kind: repository main rules file
+    home: AGENTS.md w korzeniu, CLAUDE.md z jedną linią importu
+    match: ["AGENTS.md", "CLAUDE.md"]
+    read: default — w każdej sesji
+    source: AGENTS.md (korzeń)
+
+  - kind: rules core and the foundation agent's identity — in the root
+    home: FOUNDATION.md, IDENTITY.md w korzeniu
+    match: ["FOUNDATION.md", "IDENTITY.md"]
+    read: default — w każdej sesji, przez główny plik reguł (`@FOUNDATION.md`), który wczytuje tożsamość importem rdzenia
+    source: AGENTS.md (korzeń) → Trzy części reguł
+
+  - kind: this repository's foundation tools, scripts, hooks and migrations
+    home: tools/<tool>/
+    match: ["tools/**"]
+    read: on_demand
+    source: tools/commit-scopes.md → tools; tools/README.md (pułapki skryptów na drugiej stacji)
+
+  - kind: this repository's foundation skill — it would work for every client
+    home: skills/<name>/ w korzeniu, z prefiksem `sa-`; bank lekcji w lessons/<name>.yaml
+    match: ["skills/sa-*/**"]
+    read: on_demand — dowiązany do edytorów
+    source: FOUNDATION.md → Foundation Skills and Company Content (korzeniowy skills/ należy do fundamentu); skills/README.md
+
+  - kind: skill waiting to move to its home
+    home: skills/<name>/ w korzeniu — przejściowo; nowy skill spoza fundamentu tu nie trafia
+    match: ["skills/**"]
+    read: on_demand — dowiązany do edytorów
+    source: skills/README.md; tools/commit-scopes.md → skills
+
+  - kind: foundation skill lesson bank
+    home: lessons/<skill>.yaml w korzeniu (bank skilla działu i Firmy leży obok jego SKILL.md)
+    match: ["lessons/*.yaml"]
+    read: default — przy każdym przebiegu skilla, hookiem albo krokiem „Read first”
+    source: FOUNDATION.md → Every Skill Has a Lesson Bank; tools/commit-scopes.md → lessons
+
+  - kind: this repository's foundation data — registers and stores read by the foundation's tools and rules, not by a project or a department
+    home: registry/<file> w korzeniu — plik leży wprost w folderze, a podfolder `registry/decisions/` ma swój wiersz
+    match: ["/registry/*.yaml", "/registry/*.md"]
+    read: on_demand
+    source: tools/commit-scopes.md → registry — rejestry fundamentu leżą wprost w registry/, bo czytają je narzędzia i reguły fundamentu, nie encja
+
+  - kind: event log — typed events, blocks, consents, workarounds
+    home: events/<YYYY>/<MM>/<stream>.jsonl
+    match: ["events/**"]
+    read: never wprost — przez projekcje (blokady na tablicy)
+    bridge: projekcja tools/events/project.py
+    sync: z repozytorium (git)
+    source: tools/events/README.md
+
+  - kind: system specification and change proposal (OpenSpec)
+    home: openspec/specs/, openspec/changes/
+    match: ["openspec/**"]
+    read: on_demand
+    source: polecenia OpenSpec piszą specyfikacje do openspec/specs/, a propozycje zmian do openspec/changes/
+
+  - kind: advisory agent's analysis or working document, in a domain subfolder
+    home: outputs/<domain>/YYYY-MM-DD-slug.md
+    match: ["outputs/README.md", "outputs/*/**"]
+    read: on_demand — do wiedzy encji wchodzi dopiero potwierdzony przez człowieka
+    source: FOUNDATION.md → Outputs; tools/commit-scopes.md → outputs
+
+  - kind: harness settings, commands, per-path rules and links of agentic tools
+    home: .claude/, .github/, .cursor/, .agent/, .agents/
+    match: [".claude/**", ".github/**", ".cursor/**", ".agent/**", ".agents/**"]
+    read: default — wczytuje je harness danego narzędzia
+    source: tools/settings/README.md; tools/rules/README.md (pliki „zawsze włączone”); skills/README.md (dowiązania skilli)
+
+  - kind: repository git hook starters
+    home: .githooks/
+    match: [".githooks/*"]
+    read: on_demand
+    source: tools/sessions/README.md
+
+  - kind: repository configuration — attributes, submodules, MCP servers, files hidden from search
+    home: .gitattributes, .gitmodules, .ignore, .mcp.json w korzeniu
+    match: [".gitattributes", ".gitmodules", ".ignore", ".mcp.json"]
+    read: on_demand
+    source: tools/commit-scopes.md → repo
+
+  - kind: git ignore list — in the root or in the folder it concerns
+    home: .gitignore w korzeniu albo w folderze; pusty folder trzyma .gitkeep, który narzędzie liczy jak plik swojego folderu
+    match: ["**/.gitignore"]
+    read: on_demand
+    source: tools/commit-scopes.md → repo; tools/placement/README.md (.gitkeep)
+
+  - kind: secret value — API key, token, password
+    home: .env obok narzędzia, poza gitem (w korzeniu dla zmiennych wspólnych)
+    read: never — agent nie czyta sekretów i nie prosi o nie w czacie
+    bridge: celowo żaden — narzędzie bierze wartość samo; to, jakie sekrety istnieją i do czego służą, mówi spis sekretów (pliki wzorcowe stacji)
+    source: tools/README.md → Where a value lives — narzędzie bierze sekret samo, agent go nie czyta
+
+  - kind: station file — who works on this machine and facts about its environment
+    home: CLAUDE.local.md w korzeniu głównej kopii roboczej, poza gitem
+    read: default — wczytuje go harness na tej stacji
+    source: FOUNDATION.md → Task Registry → Report (osoba stacji); tools/people/identity.py
+
+  - kind: agent session transcript — the full record of a conversation with its tools
+    home: ~/.claude/projects/ na stacji; poza repozytorium
+    read: outside — czytają go skrypty; do repozytorium wchodzi tylko przez inbox, gdy ktoś go wskaże
+    sync: tylko na stacji
+    source: tools/sessions/README.md
+
+  - kind: secrets inventory — a station template file with variable names without values and a comment on what each one is for, beside the tool that needs them
+    home: .env.example obok narzędzia (w korzeniu dla zmiennych wspólnych)
+    match: ["**/.env.example"]
+    read: on_demand
+    source: tools/README.md → Where a value lives; sprawdzenie lintera nr 28 (station_example) — spis sekretów to te pliki
+
+  - kind: repository description for a person opening it on GitHub
+    home: README.md w korzeniu
+    match: ["README.md"]
+    read: on_demand
+    source: konwencja GitHuba — strona startowa repozytorium
+
+# Rodzaje, które ma każde wdrożenie, a które nie mają domu — nie zgaduj, zgłoś operatorowi.
+unresolved: []

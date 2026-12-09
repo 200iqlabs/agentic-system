@@ -1,0 +1,89 @@
+# Konfiguracja startowa repozytorium klienta (tools/_client/), na liście `keep` aktualizacji z szablonu. Ustawienia sześciu sprawdzeń rejestru zadań (tools/tasks/checks.py) — plik obok skryptu, który skrypt czyta sam; inny plik podany w --config nakłada się na ten, etykieta po etykiecie. Czyta go raport dzienny, który pyta skrypt o sekcję (`regen_today.py --checks tools/tasks/checks.py`). Co sprawdzenia liczą i czego nie liczą: nagłówek checks.py.
+
+# Gdzie linter trzyma progi dniowe (`thresholds.task_checks_outside_days`, `thresholds.task_checks_start_days`) — jeden dom liczb; wartości niżej obowiązują tylko wtedy, gdy konfiguracja lintera ich nie podaje.
+lint_config: tools/context-lint/config.yaml
+outside_days_default: 1
+start_days_default: 7
+
+# Pliki decyzji leżą w `decisions/` bezpośrednio w każdej encji folderowej i w katalogach z tej listy (względem korzenia) — dom decyzji, które nie należą do jednej encji (rdzeń → Decisions).
+decision_dirs: [registry/decisions]
+# Stan pliku decyzji, który znaczy „otwarta” — ktoś ma ją jeszcze rozstrzygnąć, więc żywe zadanie ma ją nieść odnośnikiem (rdzeń → Decisions).
+decision_open_status: proposed
+# Decyzja przyjęta, której nic nie niesie — jej nagłówek nie ma pola `implementation`, a tylko ono niesie przyjętą decyzję: numer zadania albo taska OS, który ją wykonuje (`tools/py tools/decisions/decisions.py carry <numer> --by <numer zadania>`), albo powód, dla którego wdrożenia nie wymaga (`carry <numer> --none "<powód>"`). Odnośnik do przyjętej decyzji niczego nie niesie; zadanie albo task OS, które ją wskazuje albo które ona wskazuje, znalezisko tylko podpowiada. Znaleziskiem jest też pole, które wskazuje zadanie, którego nie ma ani w rejestrze, ani w taskach OS, żywych ani w archiwum. Zgłaszana od decyzji o tym numerze w górę — tu od pierwszej, bo repozytorium zaczyna bez decyzji sprzed tego wymogu; wyższy numer wpisuje się tylko wtedy, gdy repozytorium przejmuje starsze decyzje, którym nikt nie wpisał pola. Bez klucza sprawdzenie nie czyta żadnej decyzji.
+decision_unborne_from: 1
+
+# Rejestry decyzji w jednej tabeli Markdown, dla repozytorium, którego decyzje są starsze niż plik na decyzję. Pola wpisu:
+#   path            plik, względem korzenia
+#   id_column       kolumna (od 1) z identyfikatorem wiersza
+#   id_pattern      wyrażenie regularne, któremu musi odpowiadać cała komórka identyfikatora — wiersz bez niego nie jest decyzją
+#   date_column     kolumna z datą decyzji (opcjonalnie)
+#   title_column    kolumna, z której początek wiersza idzie jako tytuł (opcjonalnie)
+#   open_column     kolumna, w której szuka się znacznika otwarcia
+#   open_pattern    wyrażenie regularne; wiersz jest otwarty, gdy pasuje w tej kolumnie
+#   closed_pattern  wyrażenie regularne; wiersz, który pasuje gdziekolwiek, jest zamknięty bez względu na kolumnę otwarcia (opcjonalnie)
+#   owner_pattern   wyrażenie regularne, którego pierwsza grupa nazywa, kto ma zdecydować — identyfikatorem albo etykietą osoby (opcjonalnie); bez dopasowania — pierwsza osoba wymieniona w kolumnie otwarcia, a bez niej `default_owner` kontraktu zadań
+#
+# Pusta lista: decyzje leżą w plikach w folderach `decisions/`, które sprawdzenia czytają same.
+decision_registers: []
+
+# Rejestr obowiązków powtarzalnych — ustawowych i nałożonych przez firmę na siebie — leży w tym samym miejscu każdej encji folderowej (Firma i działy też), w encji, która niesie obowiązek (wiersz rozpiski fundamentu). Każdy wpis wskazuje zadanie cykliczne, które go niesie, identyfikatorem dowolnego wystąpienia serii — sprawdzenie odnajduje serię po tytule, jak narzędzie następcy. Pola wpisu:
+#   file         ścieżka rejestru względem folderu encji
+#   list_key     klucz listy wpisów w pliku
+#   id_field     pole ze stałym identyfikatorem wpisu (slug)
+#   title_field  pole z nazwą obowiązku
+#   task_field   pole z identyfikatorem zadania, które niesie obowiązek
+# Pozostałe pola wpisu (podstawa, termin ustawowy, kto wykonuje, co jest od nas, co czeka na potwierdzenie) czyta człowiek i agent, nie skrypt — ich kształt opisuje nagłówek rejestru.
+duties:
+  file: data/duties.yaml
+  list_key: duties
+  id_field: id
+  title_field: duty
+  task_field: task
+
+# Szóste sprawdzenie: wiersz 🔴 ręcznej części tablicy `status.md`, w którego trzeciej komórce — tej, którą raport dzienny pokazuje po „czeka na” („Czekamy na”, „Piłka po stronie”) — stoi nasza osoba. To praca po naszej stronie zapisana jak blokada z zewnątrz, więc ma być zadaniem tej osoby. Tekst w nawiasach komórki się pomija; osoba wymieniona w pozycji albo w notatce nie jest znaleziskiem. Nasze osoby to właściciele z kontraktu zadań bez właściciela wspólnego — poznaje się je po identyfikatorze, po etykiecie z kontraktu i po słowach pól imienia z rejestru osób; wpis rejestru bez takiego identyfikatora (wsparcie dostawcy, agent) nikogo nie nazywa. Reguła słowo po słowie: nagłówek checks.py. Pola:
+#   people       rejestr osób, względem korzenia; bez pliku — tylko identyfikatory i etykiety z kontraktu zadań
+#   list_key     klucz listy osób w rejestrze
+#   id_field     pole z identyfikatorem osoby, tym samym co w kontrakcie zadań
+#   name_fields  pola, których słowa nazywają osobę (pole bez wartości się pomija)
+#   unset        wartość pola, która znaczy „nie wiadomo” — nie jest imieniem
+#   endings      końcówki przypadków, z którymi słowo dalej nazywa osobę: „rozstrzygnięcie Marka”, „czeka na Annę”; temat traci końcowe „e” ruchome i końcową samogłoskę (Marek → Mark-a, Anna → Ann-y)
+waiting:
+  people: company/people.yaml
+  list_key: people
+  id_field: id
+  name_fields: [first_name, last_name]
+  unset: unsettled
+  endings: [a, u, owi, em, iem, e, ie, y, i, ę, ą, o]
+
+labels:
+  check_outside: "cudza zmiana niezacommitowana"
+  check_decision: "decyzja bez zadania"
+  check_duty: "obowiązek bez żywego zadania"
+  check_recurring: "zadanie cykliczne bez następcy"
+  check_unpicked: "zadanie, którego nikt nie podjął"
+  check_waiting: "blokada czeka na naszą osobę"
+  detail_outside: "niezacommitowana od {days} d"
+  detail_decision: "otwarta od {date}, żadne żywe zadanie nie wskazuje jej odnośnikiem"
+  detail_decision_undated: "otwarta, żadne żywe zadanie nie wskazuje jej odnośnikiem"
+  detail_decision_unborne: "przyjęta {date}, nic jej nie niesie — gdy wykonuje ją zadanie albo task OS, wpisz je w decyzji: tools/py tools/decisions/decisions.py carry {id} --by <numer zadania>; gdy go nie ma, załóż je przez /sa-tasks i wpisz tak samo; gdy nie wymaga wdrożenia: carry {id} --none \"<powód>\""
+  detail_decision_unborne_linked: "przyjęta {date}, pole implementation puste, a łączy ją odnośnik z: {tasks} — gdy któreś z nich ją wykonuje, wpisz je: tools/py tools/decisions/decisions.py carry {id} --by <numer zadania>; gdy nie wymaga wdrożenia: carry {id} --none \"<powód>\""
+  detail_decision_carrier_unknown: "przyjęta {date}, pole implementation wskazuje {tasks} — nie ma ich ani w rejestrze zadań, ani w taskach OS, żywych ani w archiwum; popraw numer: tools/py tools/decisions/decisions.py carry {id} --by <numer zadania>"
+  detail_duty_none: "wpis nie wskazuje zadania, które niesie obowiązek"
+  detail_duty_unknown: "wskazanego zadania {task} nie ma ani w rejestrze zadań, ani w archiwum"
+  detail_duty_dead_archived: "seria zadania {task} nie ma żywego wystąpienia — ostatnie, {last}, leży w archiwum bez następcy"
+  detail_duty_dead_closed: "seria zadania {task} nie ma żywego wystąpienia — ostatnie, {last}, jest zamknięte bez pola `repeat`, więc następca nie powstanie"
+  detail_duty_broken: "rejestr obowiązków się nie czyta — {reason}"
+  detail_recurring_owed: "seria zatrzymała się tutaj — następca nie powstał"
+  detail_recurring_error: "seria zatrzymała się tutaj — {reason}"
+  detail_unpicked: "start {start} minął {days} d temu, stan dalej `todo`"
+  detail_waiting: "na tablicy wiersz 🔴 czeka na: {who} — to praca po naszej stronie, nie blokada z zewnątrz, więc ma być zadaniem tej osoby w `tasks/` encji, a wiersz ma zejść z tablicy"
+  detail_waiting_task: "zadanie czeka na: {who}, a właścicielem jest {owner} — {who} dowie się o nim tylko stąd; przepisz zadanie na tę osobę (właściciel, start na dzień przejęcia) albo wpisz w polu blokady numer jej zadania — stan „zablokowane” jest dla strony spoza firmy"
+  detail_header_broken: "nagłówek się nie czyta — {reason}"
+  line: "- {check} · `{subject}` {title} — {owner}, {detail} ({path})"
+  report_line: "- {check} · `{subject}` [{title}]({href}) — {owner}, {detail}"
+  summary: "Znaleziska rejestru zadań: {n} — {counts}"
+  summary_part: "{check} {n}"
+  none: "Brak znalezisk rejestru zadań."
+  report_heading: "Znaleziska rejestru zadań"
+  report_empty: "_Brak znalezisk tej osoby._"
+  report_others: "_Znaleziska innych osób: {n} ({who}) — `--owner all` je wypisuje._"

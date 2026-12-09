@@ -1,0 +1,55 @@
+
+# Git hook scripts run under bash (even on Windows) — they must keep LF line
+# endings, otherwise CRLF in the shebang breaks them ("bash\r: bad interpreter").
+# core.autocrlf=true would otherwise convert these on checkout.
+.githooks/** text eol=lf
+tools/hooks/** text eol=lf
+
+# Written by tools/sync-skills.{sh,ps1}, which emits LF on both platforms so the two
+# stations produce byte-identical output. Without this, core.autocrlf=true checks them
+# out as CRLF, the sync rewrites them as LF, and git reports them modified while
+# `git diff` — which normalises — shows nothing. That state is invisible and harmless
+# until a rebase refuses with "you have unstaged changes" and the diff it points at is
+# empty; the post-checkout hook then re-dirties them at every step, so --autostash does
+# not help either. Same fix, same reason as the two lines above: a file a script writes
+# has its on-disk form pinned instead of left to autocrlf.
+/.gitignore text eol=lf
+.claude/commands/.gitignore text eol=lf
+
+# The events ledger: one file per stream, events/YYYY/MM/<stream>.jsonl,
+# appended by tools/events/append.py. Two sessions never write the same file, so there is
+# nothing to merge and no merge driver — which is the point, because GitHub ignores
+# `merge=union` when it merges a pull request. eol=lf for the reason given at the top of
+# this file: a script writes it, so its on-disk form is pinned instead of left to autocrlf.
+events/**/*.jsonl text eol=lf
+
+# The interpreter entry point is a shell script run by hooks on Windows too — CRLF in its
+# shebang breaks it the same way as in the hooks above.
+tools/py text eol=lf
+# Shell scripts run directly as executables — the same reason (the foundation's executable-bit test checks it).
+tools/sync-skills.sh text eol=lf
+tools/test_sync_skills.sh text eol=lf
+tools/skill-links/*.sh text eol=lf
+
+
+# Git LFS — duże pliki.
+# Miejsce dużych i gotowych plików ustawia rozpiska rozmieszczenia (placement.yaml → wiersz „large file”);
+# reguły niżej wykonują preferencję fundamentu, Git LFS. Dział, który wybrał inne miejsce, ignoruje swoje
+# gotowe pliki w .gitignore swojego folderu i zdejmuje tu z niego regułę (linie „!filter” na końcu bloku).
+# Nagrania i wideo — w całym repozytorium, w każdym rozmiarze (rodzaj „nagranie” z tools/inbox/config.yaml).
+*.m4a  filter=lfs diff=lfs merge=lfs -text
+*.mp3  filter=lfs diff=lfs merge=lfs -text
+*.ogg  filter=lfs diff=lfs merge=lfs -text
+*.opus filter=lfs diff=lfs merge=lfs -text
+*.wav  filter=lfs diff=lfs merge=lfs -text
+*.aac  filter=lfs diff=lfs merge=lfs -text
+*.flac filter=lfs diff=lfs merge=lfs -text
+*.amr  filter=lfs diff=lfs merge=lfs -text
+*.mp4  filter=lfs diff=lfs merge=lfs -text
+*.mov  filter=lfs diff=lfs merge=lfs -text
+*.m4v  filter=lfs diff=lfs merge=lfs -text
+*.webm filter=lfs diff=lfs merge=lfs -text
+*.mkv  filter=lfs diff=lfs merge=lfs -text
+*.avi  filter=lfs diff=lfs merge=lfs -text
+# Pliki ponad próg rozmiaru przyjęcia nie mają wzorca — rozmiaru nie da się wyrazić atrybutem. Dostają linię
+# na dokładną ścieżkę (`git lfs track --filename <path>`) przy przyjęciu z inboksu, w tym bloku.

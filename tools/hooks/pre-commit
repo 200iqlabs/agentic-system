@@ -1,0 +1,546 @@
+#!/usr/bin/env bash
+# Pre-commit hook: keep the generated task registry in step with the task files, and let the
+# commit carry what the deployment's sessions recorded.
+#
+# The registry index and the AUTO section of every entity status.md are generated,
+# never hand-written. Regenerating them here — rather than trusting people to run
+# the generator — is what makes "the file is the task" hold: you edit a task file,
+# and the boards that summarise it are correct in the same commit.
+#
+# What is staged is regenerated from what the commit holds (the git index), never from
+# the working tree: the working tree is shared with other sessions' work in progress, and
+# a board regenerated from it carried that work into this commit (regen.py --stage says
+# how). The working tree is regenerated as well, and nothing of it is staged.
+#
+# `stage_event_stream` stages the committing session's own stream of the events ledger and this station's
+# streams of synchronisation runs (tools/sync-mechanical/sync.py): nothing else would ever commit them,
+# because a session stages the paths it worked on, and these are written by scripts. It stages only its
+# own paths and never halts the commit.
+#
+# The code every block runs is the code the commit holds, too — the generator and its
+# contract, the skill validator, a caller's own scripts, and this file itself when it runs as
+# the hook. On 07.10.2026 one session's uncommitted change to the generator rewrote every
+# board in another session's commit; any script a block runs can do the same to a commit —
+# stage other files, halt it, or let through what the committed version would stop. So the
+# hook asks once per commit whether the code on the disk is what the index holds; when it is,
+# the blocks run it from the disk, and when it is not, the code is read out of the index into
+# a directory of its own and run from there (`code_ready`, `code_path` below). The scripts are
+# handed the real repository root, so they read and write the repository, not the copy.
+#
+# Failure is never fatal. A missing Python or a broken generator warns and exits 0:
+# a stale index is a nuisance, a hook that blocks commits is a reason to disable
+# hooks entirely.
+#
+# One check is the exception, and it runs first (`foundation_checks`). The skill validator
+# halts a commit that stages a skill it finds an error in (skills/sa-skill-creator/contract.md).
+# A skill that is misplaced, cannot be read or arrives twice changes what the agent does without
+# a word, and the commit is the one moment its author is sure to be looking. It judges only the
+# skills this commit stages, as staged — another session's unfinished edit cannot halt it — and a
+# validator that cannot run, or cannot judge, lets the commit through like everything else here.
+#
+# A repository that sources this file keeps the same terms for its own blocks: a check of its own
+# may halt the commit only when its hook's header names it, with the harm it guards against, and
+# every other block warns and lets the commit through.
+#
+# Around its blocks the hook records the index tree before and after them, for
+# tools/hooks/post-commit: in a commit that names its paths (`git commit -- <paths>`) what
+# the blocks stage reaches the commit but not the real index, and the post-commit hook
+# brings the real index up to the commit for exactly those paths (it says why).
+#
+# Two ways to run this file.
+#
+# As the hook itself. In a repository made from the template git runs it, through the starter
+# `tools/hooks/install.sh` writes: checks, blocks, the session's stream,
+# record — in that order.
+#
+# Sourced. A repository that adds blocks of its own keeps them in a hook file of its own and
+# sources this one (`source <foundation>/tools/hooks/pre-commit`) instead of copying it: a copy
+# stops receiving the fixes made here the day it is made, and nothing reports that. Sourced,
+# this file only defines — the caller decides where its own blocks go between the calls.
+# What a caller may rely on is the names below; everything else here may change with an update.
+#
+#   foundation_checks     what may halt the commit. Call it before anything is staged, written
+#                         or sent, so a commit that will not happen leaves nothing behind.
+#   foundation_blocks     what regenerates and stages. Never halts.
+#   stage_event_stream    the committing session's events stream and this station's synchronisation
+#                         streams, staged. Call it after foundation_blocks and before any block of
+#                         the caller's that reads the session's stream from what the commit holds.
+#                         Never halts.
+#   stage_catalog_sections the AUTO-CATALOG sections of the catalogs a staged Markdown file reaches,
+#                         recomputed from what the commit holds and staged (tools/catalog/catalog.py
+#                         stage). Call it after the caller's blocks that stage Markdown files.
+#                         Never halts.
+#   stage_activity_dates  the date of last activity in the scope indexes, set to the commit's date for
+#                         every entity the commit touches (tools/tasks/activity.py stage). Call it
+#                         after the caller's blocks that stage files of entities. Never halts.
+#   record_hook_staging   call it last, after the caller's own blocks: the record has to cover
+#                         what they staged too.
+#   PY, have_python       the entry point Python is started through, and whether it is usable
+#                         (asked once per commit).
+#   code_ready <what>     call it in a block before it runs a script: true when the code is
+#                         ready to run as the commit holds it; false — with a warning naming
+#                         <what> the block leaves undone — when it cannot be read out of the
+#                         index, and the block then steps aside.
+#   code_path <path>      the file to run in place of <path>: the copy read out of the index
+#                         when the code on the disk differs from it, <path> itself otherwise,
+#                         and for anything the commit does not hold. The copy is removed when
+#                         the hook exits (an EXIT trap; a caller that sets its own EXIT trap
+#                         calls release_code from it).
+#
+# Read when set before sourcing — each names something only the calling repository knows:
+#
+#   HOOK_FOUNDATION_DIR   the directory that holds the foundation's tools/ and skills/
+#                         (default: the repository root)
+#   HOOK_TASKS_SCHEMA     the task contract handed to the generator as --schema
+#                         (default: none — the generator reads its own)
+#   HOOK_TASKS_EXCLUDE    a regular expression; staged task files and boards matching it are
+#                         not this repository's registry (default: none)
+#   HOOK_CODE_PATHS       the caller's own code — files and directories its blocks run scripts
+#                         from, separated by spaces (default: none). The foundation's tools/, its
+#                         skill validator's scripts and the task contract count always.
+#
+# Installation: `bash tools/hooks/install.sh` — it installs this hook and the post-commit one.
+
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+
+# Run as the hook itself, this file runs as the commit holds it: a version changed on the disk
+# and not staged is somebody's work in progress, and this commit is not theirs. It is read out
+# of the index and run from there, once (the variable stops a second hand-over). A file the
+# index does not hold yet runs from the disk; one that cannot be read out steps aside.
+if [[ "${BASH_SOURCE[0]}" == "${0}" && -z "${PRE_COMMIT_HANDED_OVER:-}" ]]; then
+  export PRE_COMMIT_HANDED_OVER=1
+  self_rel="${0#"$REPO_ROOT"/}"
+  if [[ "$self_rel" != /* && "$self_rel" != [A-Za-z]:* ]] \
+      && git cat-file -e ":$self_rel" 2>/dev/null \
+      && self_changes="$(git status --porcelain --no-renames -- "$self_rel" 2>/dev/null)" \
+      && grep -q '^.[^ ]' <<<"$self_changes"; then
+    self_held="$(mktemp -d 2>/dev/null || true)"
+    if [[ -z "$self_held" ]] || ! git show ":$self_rel" >"$self_held/pre-commit" 2>/dev/null; then
+      [[ -n "$self_held" ]] && rm -rf -- "$self_held"
+      echo "⚠ Pre-commit: could not read this hook out of what the commit holds — nothing was checked or regenerated (commit proceeds)" >&2
+      exit 0
+    fi
+    export PRE_COMMIT_SELF_HELD="$self_held"
+    exec bash "$self_held/pre-commit" "$@"
+  fi
+fi
+
+: "${HOOK_FOUNDATION_DIR:=$REPO_ROOT}"
+: "${HOOK_TASKS_SCHEMA:=}"
+: "${HOOK_TASKS_EXCLUDE:=}"
+: "${HOOK_CODE_PATHS:=}"
+
+# Python is started through the entry point, never by name: no single interpreter
+# name works on every station (tools/py says why). The first block that needs it asks
+# once whether one is usable; the answer holds for the rest of the hook. The entry point is
+# the repository's own; a caller that has none at its root gets the foundation's.
+#
+# The same question answers which interpreter the entry point picks (`tools/py --resolve`),
+# and the answer is exported, so every later start through "$PY" — this hook's, and any its
+# scripts make by that same path — skips the entry point's own probe: one interpreter start
+# fewer per script, a fifth of a second each on Windows (task example-department-8775, cut 6).
+# Exported, not kept here, because the entry point is a separate process; what the variables
+# mean and when the entry point ignores them, tools/py says. An entry point from before
+# `--resolve` fails the question; then the plain check below decides, and nothing is exported.
+PY="$REPO_ROOT/tools/py"
+[[ -f "$PY" ]] || PY="$HOOK_FOUNDATION_DIR/tools/py"
+PYTHON_OK=""
+have_python() {
+  if [[ -z "$PYTHON_OK" ]]; then
+    PYTHON_OK=no
+    local answer="" cmd="" path=""
+    if answer="$("$PY" --resolve </dev/null 2>/dev/null)"; then
+      { IFS= read -r cmd; IFS= read -r path; } <<<"$answer" || true
+      cmd="${cmd%$'\r'}" path="${path%$'\r'}"
+    fi
+    case "$cmd" in
+      python3 | python | "py -3")
+        TOOLS_PY_CMD="$cmd" TOOLS_PY_PATH="$path" TOOLS_PY_FOR="$PY" TOOLS_PY_BASE="${PYTHONPATH-}"
+        export TOOLS_PY_CMD TOOLS_PY_PATH TOOLS_PY_FOR TOOLS_PY_BASE
+        PYTHON_OK=yes
+        ;;
+      *)
+        if "$PY" -c "" </dev/null >/dev/null 2>&1; then PYTHON_OK=yes; fi
+        ;;
+    esac
+  fi
+  [[ "$PYTHON_OK" == yes ]]
+}
+
+# The index tree before the blocks run; the one after them is taken at the end of the hook,
+# and the pair goes to tools/hooks/post-commit (see there). The record is per worktree, like
+# the index it describes, and a record left by a commit that was aborted afterwards is removed
+# here rather than read by the next post-commit.
+TREES_RECORD="$(git rev-parse --git-path pre-commit-trees 2>/dev/null || true)"
+[[ -n "$TREES_RECORD" ]] && rm -f "$TREES_RECORD"
+TREE_BEFORE="$(git write-tree 2>/dev/null || true)"
+
+record_hook_staging() {
+  [[ -n "$TREES_RECORD" && -n "$TREE_BEFORE" ]] || return 0
+  local tree_after
+  tree_after="$(git write-tree 2>/dev/null || true)"
+  [[ -n "$tree_after" && "$tree_after" != "$TREE_BEFORE" ]] || return 0
+  printf '%s %s\n' "$TREE_BEFORE" "$tree_after" >"$TREES_RECORD" 2>/dev/null || true
+}
+
+# The path of a file relative to the repository root, or nothing for one outside it. A relative
+# path is already one: git runs a hook from the root.
+repo_path() {
+  case "$1" in
+    "$REPO_ROOT"/*) printf '%s\n' "${1#"$REPO_ROOT"/}" ;;
+    /* | [A-Za-z]:[/\\]*) ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
+# Where the blocks' code comes from in this commit: `disk` — the code on the disk is what the
+# index holds, so it runs from there, at no cost beyond one `git status`; `held` — it differs,
+# and it was read out of the index into CODE_HELD; `failed` — it differs and could not be read
+# out. Decided once, at the first block that asks, for all of them: the blocks stage only data,
+# never code, so what the index holds of the code does not change during the hook.
+CODE_STATE=""
+CODE_HELD=""
+if [[ -n "${PRE_COMMIT_SELF_HELD:-}" ]]; then trap release_code EXIT; fi
+
+release_code() {
+  if [[ -n "$CODE_HELD" ]]; then rm -rf -- "$CODE_HELD"; fi
+  CODE_HELD=""
+  if [[ -n "${PRE_COMMIT_SELF_HELD:-}" ]]; then rm -rf -- "$PRE_COMMIT_SELF_HELD" 2>/dev/null || true; fi
+}
+
+code_ready() {
+  if [[ -z "$CODE_STATE" ]]; then
+    CODE_STATE=failed
+    local p rel paths=()
+    for p in "$HOOK_FOUNDATION_DIR/tools" "$HOOK_FOUNDATION_DIR/skills/sa-skill-creator/scripts" \
+             ${HOOK_TASKS_SCHEMA:+"$HOOK_TASKS_SCHEMA"} $HOOK_CODE_PATHS; do
+      rel="$(repo_path "$p")"
+      [[ -n "$rel" ]] && paths+=("$rel")
+    done
+    # Code outside the repository is nothing the commit could hold: it runs from the disk.
+    local changes="" tree="" held=()
+    if [[ ${#paths[@]} -eq 0 ]]; then
+      CODE_STATE=disk
+    # A file changed and not staged, a file deleted from the disk, an untracked file among the
+    # code — each is somebody's work in progress, and each makes the code differ.
+    elif changes="$(git status --porcelain --no-renames --untracked-files=all -- "${paths[@]}" 2>/dev/null)" \
+        && ! grep -q '^.[^ ]' <<<"$changes"; then
+      CODE_STATE=disk
+    elif tree="$(git write-tree 2>/dev/null)"; then
+      for rel in "${paths[@]}"; do
+        if git cat-file -e "$tree:$rel" 2>/dev/null; then held+=("$rel"); fi
+      done
+      if [[ ${#held[@]} -eq 0 ]]; then
+        CODE_STATE=disk         # the commit holds none of it: there is nothing else to run
+      else
+        CODE_HELD="$(mktemp -d 2>/dev/null || true)"
+        if [[ -n "$CODE_HELD" ]] \
+            && git archive --format=tar "$tree" -- "${held[@]}" | tar -xf - -C "$CODE_HELD"; then
+          CODE_STATE=held
+          trap release_code EXIT
+          # Code the commit does not hold at all — a foundation not committed yet — runs from the
+          # disk, as there is nothing else to run; it goes into the copy whole, so that scripts
+          # which load their neighbours from where they lie find it there.
+          for rel in "${paths[@]}"; do
+            if ! git cat-file -e "$tree:$rel" 2>/dev/null && [[ -e "$REPO_ROOT/$rel" ]]; then
+              mkdir -p "$CODE_HELD/$(dirname -- "$rel")" \
+                && cp -R -- "$REPO_ROOT/$rel" "$CODE_HELD/$rel" 2>/dev/null || true
+            fi
+          done
+        else
+          release_code
+        fi
+      fi
+    fi
+  fi
+  [[ "$CODE_STATE" != failed ]] && return 0
+  # Never back to the disk: that would be the very failure this guards against, only rarer.
+  echo "⚠ Pre-commit: could not read the code this commit holds out of the index — $1 (commit proceeds)" >&2
+  return 1
+}
+
+code_path() {
+  local rel=""
+  if [[ "$CODE_STATE" == held ]]; then rel="$(repo_path "$1")"; fi
+  if [[ -n "$rel" && -e "$CODE_HELD/$rel" ]]; then
+    printf '%s\n' "$CODE_HELD/$rel"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
+# Whether the commit stages a path a block's script could act on — asked in the shell, before the
+# script's Python starts (task example-department-8775, cut 5): most commits touch none of what a check
+# judges, and each start of Python costs about half a second on Windows. A pattern here is a
+# pre-filter, never the condition itself: the script still decides, from its own configuration, what
+# it acts on, so the pattern only has to be WIDER than that — a path it lets through for nothing costs
+# one start of Python, a path it wrongly stops leaves the block undone without a word. That is why
+# every pattern a block passes is one variable named `*_TRIGGER`, and a test can hold
+# each of the foundation's against what its script reads from the repository's configuration;
+# a configuration that moves a script's files outside its pattern fails that test, not a commit. A caller
+# that filters blocks of its own the same way keeps the same kind of test for its patterns.
+#
+# The list is read once (`git diff --cached`, no renames, so a moved file counts by both its names) for
+# the checks, which run before any block stages anything; a block that runs after some did asks
+# `--fresh`. Git failing to give the list, or a name git had to quote (a line break or another control
+# character in it — no pattern reads it, the scripts judge it themselves), lets every block run.
+STAGED_PATHS=""
+STAGED_PATHS_READ=""
+staged_any() {
+  if [[ "${1-}" == --fresh ]]; then STAGED_PATHS_READ=""; shift; fi
+  if [[ -z "$STAGED_PATHS_READ" ]]; then
+    STAGED_PATHS="$(git -c core.quotePath=false diff --cached --name-only --no-renames 2>/dev/null)" || return 0
+    STAGED_PATHS_READ=yes
+  fi
+  [[ -n "$STAGED_PATHS" ]] || return 1
+  [[ "$STAGED_PATHS" != \"* && "$STAGED_PATHS" != *$'\n'\"* ]] || return 0
+  grep -Eq -- "$1" <<<"$STAGED_PATHS"
+}
+
+regen_tasks() {
+  # The index counts as well: the file the contract names with `index_path` is called `task-index.md`; a registry
+  # that keeps the default `_index.md` in its `tasks/` is matched by the first alternative. A commit of the index
+  # alone is regenerated from what the commit holds, like a board.
+  # Any `tasks/` directory, wherever it sits — under `departments/` or a flat scope root
+  # alike. Which ones are allowed is the generator's call: it reads the layout from the
+  # task contract and reports a misplaced directory itself, so a list of top-level names
+  # here would only be one more copy of the layout to go stale.
+  # A board counts too: in the working tree it is regenerated together with other sessions'
+  # work in progress, so a commit of the board alone — a row written by hand at session close —
+  # would carry rows for tasks the commit does not hold, unless it is regenerated here.
+  local tasks_re="(^|/)tasks/[^/]+\\.md$|(^|/)status\\.md$|(^|/)task-index\\.md$"
+  local script="$HOOK_FOUNDATION_DIR/tools/tasks/regen.py"
+
+  # --no-renames: a task moved between entities (`git mv`) is reported by git as a rename,
+  # which the A/M/D filter would drop — and the index and both boards would keep the old
+  # path. Without rename detection it is a deletion plus an addition, and both count.
+  # core.quotePath=false: by default git prints a path outside ASCII quoted, with octal
+  # escapes, and a task in an entity named with a Polish letter never matched the pattern —
+  # its commit left the index and the board stale without a word.
+  # HOOK_TASKS_EXCLUDE: a repository that carries the foundation in a subdirectory carries
+  # its example entities too, and their tasks belong to the foundation's registry, not to
+  # the caller's.
+  # Portable: bash 3.2 on macOS has no `mapfile`.
+  local staged=()
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    if [[ -n "$HOOK_TASKS_EXCLUDE" && "$line" =~ $HOOK_TASKS_EXCLUDE ]]; then
+      continue
+    fi
+    staged+=("$line")
+  done < <(git -c core.quotePath=false diff --cached --name-only --no-renames --diff-filter=AMD \
+    | grep -E "$tasks_re" \
+    || true)
+
+  if [[ ${#staged[@]} -eq 0 ]]; then
+    return 0
+  fi
+
+  if ! have_python; then
+    echo "⚠ Pre-commit: tasks/ changed but no usable Python (tools/py) — the task index may be stale" >&2
+    return 0
+  fi
+
+  local head_tree tree_before
+  head_tree="$(git rev-parse -q --verify 'HEAD^{tree}' 2>/dev/null || true)"
+  tree_before="$(git write-tree 2>/dev/null || true)"
+
+  # The generator and the contract run as this commit holds them (`code_ready`). On 07.10.2026
+  # one session changed both, uncommitted, in a working tree another session shared; the other
+  # session's commit of its own task then carried 18 boards and the registry index in a format
+  # nobody had committed, under its scope and a message about something else — and had the
+  # change been dropped, nothing would ever have generated that format again. A commit that
+  # carries a change to the generator or the contract regenerates with that change, so a new
+  # format arrives together with the code that makes it. The working tree is regenerated by the
+  # same run, with the same generator.
+  code_ready "the task index may be stale" || return 0
+  local run_script run_schema=""
+  run_script="$(code_path "$script")"
+  [[ -n "$HOOK_TASKS_SCHEMA" ]] && run_schema="$(code_path "$HOOK_TASKS_SCHEMA")"
+
+  if [[ ! -f "$run_script" ]]; then
+    echo "⚠ Pre-commit: $script not found — the task index may be stale" >&2
+    return 0
+  fi
+  if [[ -n "$run_schema" && ! -f "$run_schema" ]]; then
+    echo "⚠ Pre-commit: $HOOK_TASKS_SCHEMA not found — the task index may be stale" >&2
+    return 0
+  fi
+
+  echo "pre-commit: regenerating the task registry…"
+  # --stage: the generator regenerates from the index — what this commit holds — and stages
+  # the result itself; a file git refuses to stage it names, with git's own words. Nothing is
+  # added from the working tree, so nobody's work in progress there can ride along with this
+  # commit: regenerated from the working tree and added with `git add`, the index and the
+  # boards once carried a row for a task the commit did not contain — a dead link in every
+  # other clone.
+  # The generator's problems are shown, not discarded — only those about the task files of
+  # this commit (`--report-for`; which problem concerns which file is the generator's call,
+  # not this hook's). A task the generator refuses drops out of the index and off every
+  # board without a trace, and this commit is the one moment its author is sure to be
+  # looking. Other files' problems are not this commit's to fix. Nothing here blocks it.
+  # The paths go through standard input (`--report-for-file -`), not the command line: printf
+  # is a builtin, so no limit on arguments applies, and on 11.10 a commit of 37 thousand paths
+  # handed the generator more of them than Windows takes ("Argument list too long") — the
+  # registry and the boards stayed stale without a word.
+  local ok=yes
+  if [[ -n "$run_schema" ]]; then
+    printf '%s\n' "${staged[@]}" | "$PY" "$run_script" --stage --schema "$run_schema" --report-for-file - >/dev/null || ok=no
+  else
+    printf '%s\n' "${staged[@]}" | "$PY" "$run_script" --stage --report-for-file - >/dev/null || ok=no
+  fi
+  if [[ "$ok" != yes ]]; then
+    echo "⚠ Pre-commit: regen.py failed — the task index may be stale (commit proceeds)" >&2
+    return 0
+  fi
+
+  # A commit that staged only generated files — the registry index, a board — which differed
+  # from HEAD by nothing but other sessions' work in progress is, regenerated from what it
+  # holds, the tree of HEAD again. Git has already decided the commit is not empty, so it
+  # records one identical to its parent (a caller's later blocks may still add to it).
+  # Said, not refused: from here a reword (`--amend`), `commit -a --amend` and `--allow-empty`
+  # look exactly the same, and git takes each of them.
+  # A merge, cherry-pick or revert ending on HEAD's tree is an ordinary result — no word.
+  if [[ -n "$head_tree" && -n "$tree_before" && "$tree_before" != "$head_tree" \
+        && "$(git write-tree 2>/dev/null || true)" == "$head_tree" ]]; then
+    local op
+    for op in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD; do
+      git rev-parse -q --verify "$op" >/dev/null 2>&1 && return 0
+    done
+    echo "⚠ Pre-commit: regenerated from what this commit holds, the generated files it staged match HEAD — they differed only by other sessions' work in progress, so this commit records nothing. Unless that is meant (a reword with --amend, --allow-empty), drop it after it is made: git reset --soft HEAD~1" >&2
+  fi
+}
+
+# A file in a skill's folder (every source of skills is a folder named `skills`) or a lesson bank of a
+# foundation skill (`lessons/<skill>.yaml`).
+SKILLS_TRIGGER='(^|/)skills/[^/]+/|^lessons/[^/]+\.yaml$'
+check_skills() {
+  # validate.py --staged judges only the skills this commit stages, as staged, and prints
+  # nothing when it stages none; a repository's own configuration it finds by itself.
+  staged_any "$SKILLS_TRIGGER" || return 0
+  # It runs as the commit holds it (`code_ready`): another session's unfinished edit of the
+  # validator can neither halt this commit nor let through what the committed one would stop.
+  local script="$HOOK_FOUNDATION_DIR/skills/sa-skill-creator/scripts/validate.py"
+  [[ -f "$script" ]] || return 0
+  have_python || return 0
+  code_ready "the staged skills were not checked" || return 0
+  local run
+  run="$(code_path "$script")"
+  [[ -f "$run" ]] || return 0
+
+  # Exit 1 is an error in a staged skill; exit 2 means the validator could not judge, which
+  # is not the committer's error.
+  local report status=0
+  report=$("$PY" "$run" --staged --root "$REPO_ROOT" 2>&1) || status=$?
+  [[ -z "$report" ]] || printf '%s\n' "$report" >&2
+  if [[ $status -eq 1 ]]; then
+    local contract="${script%/scripts/validate.py}/contract.md"
+    echo "pre-commit: a staged skill has errors — fix them (${contract#"$REPO_ROOT"/} says what each check holds) and commit again" >&2
+    exit 1
+  fi
+  if [[ $status -ne 0 ]]; then
+    echo "⚠ Pre-commit: the skill validator could not judge (exit $status) — the staged skills were not checked (commit proceeds)" >&2
+  fi
+}
+
+stage_catalog_sections() {
+  # catalog.py stage does the work, as regen_tasks leaves it to regen.py: from the staged paths it
+  # finds the entities whose catalog lists them, recomputes those catalogs' AUTO-CATALOG sections
+  # from a snapshot of the index — file list and headers as the commit holds them — and stages only
+  # the catalogs that changed; somebody's uncommitted change to a catalog stays out of the commit.
+  # A staged Markdown file is the trigger; the script itself decides which catalogs it reaches.
+  # Until 24.10.2026 this block stood only in the vendor's own hook, so in a repository made from
+  # the template every new file waited for a hand-run `catalog.py generate` and the linter reported
+  # it meanwhile. It reports on stderr and never blocks the commit.
+  local re="\\.md$"
+  local staged
+  staged=$(git -c core.quotePath=false diff --cached --name-only --no-renames --diff-filter=AMD 2>/dev/null || true)
+  grep -Eq "$re" <<<"$staged" || return 0
+  local script="$HOOK_FOUNDATION_DIR/tools/catalog/catalog.py"
+  [[ -f "$script" ]] || return 0
+  if ! have_python; then
+    echo "⚠ Pre-commit: Python is unavailable — the catalogs' generated sections may be stale (commit proceeds)" >&2
+    return 0
+  fi
+  code_ready "the catalogs' generated sections may be stale" || return 0
+  "$PY" "$(code_path "$script")" --root "$REPO_ROOT" stage >/dev/null || \
+    echo "⚠ Pre-commit: catalog.py stage failed — the catalogs' generated sections may be stale (commit proceeds)" >&2
+}
+
+stage_event_stream() {
+  # Each session appends to its own file, events/YYYY/MM/<session id>.jsonl.
+  # Nothing else would ever stage it: sessions stage only the paths they worked on,
+  # and a cloud session's environment is deleted when it ends, taking an uncommitted
+  # stream with it. So every commit a session makes carries that session's stream. A running
+  # session's stream is its own to commit; the stream of a finished session of the same person
+  # on the same station goes with the next commit made here (below).
+
+  if git diff --cached --quiet; then
+    return 0                      # nothing staged: do not turn an empty commit into one
+  fi
+  local path
+  local session="${CLAUDE_CODE_SESSION_ID:-}"
+  if [[ -n "$session" && "$session" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+    for path in "$REPO_ROOT"/events/*/*/"$session".jsonl; do
+      [[ -f "$path" ]] || continue
+      git add -- "${path#"$REPO_ROOT"/}" 2>/dev/null || true
+    done
+  fi
+
+  # Last, the streams this station writes outside any session: the
+  # runs of the mechanical synchronisation after a commit typed in a terminal
+  # (`sync-mechanical-<run>`, tools/sync-mechanical/sync.py — since 22.10, finding 4).
+  # A run writes its one entry at its end, in this working tree, so an untracked or changed one
+  # here is this station's and complete.
+  local automaton_streams
+  automaton_streams=$(git -c core.quotePath=false ls-files --others --modified --exclude-standard \
+    -- 'events/*/*/sync-mechanical-*.jsonl' 2>/dev/null || true)
+  while IFS= read -r path; do
+    path="${path%$'\r'}"                       # Git for Windows may end lines with CRLF
+    [[ "$path" =~ ^events/[0-9]{4}/[0-9]{2}/sync-mechanical-[A-Za-z0-9._-]+\.jsonl$ ]] || continue
+    [[ -f "$REPO_ROOT/$path" ]] || continue    # a deleted stream is not staged as a deletion
+    git add -- "$path" 2>/dev/null || true
+  done <<<"$automaton_streams"
+}
+
+
+stage_activity_dates() {
+  # activity.py stage does the work, as stage_catalog_sections leaves it to catalog.py: from the staged
+  # paths it finds the entities whose own activity the commit changes, sets their rows to the commit's
+  # date in the indexes as the commit holds them, and stages only those indexes; somebody's uncommitted
+  # change to an index stays out of the commit. Which paths belong to an entity is the layout's answer,
+  # so the script decides what it reaches. Never halts. Until 01.11.2026 this block stood only in the
+  # vendor's own hook, and a deployment's dates were written by hand.
+  [[ -n "$(git diff --cached --name-only 2>/dev/null || true)" ]] || return 0
+  local script="$HOOK_FOUNDATION_DIR/tools/tasks/activity.py"
+  [[ -f "$script" ]] || return 0
+  if ! have_python; then
+    echo "⚠ Pre-commit: Python is unavailable — the dates of last activity in the indexes may be stale (commit proceeds)" >&2
+    return 0
+  fi
+  code_ready "the dates of last activity in the indexes may be stale" || return 0
+  local schema="${HOOK_TASKS_SCHEMA:-$HOOK_FOUNDATION_DIR/tools/tasks/schema.yaml}"
+  "$PY" "$(code_path "$script")" --root "$REPO_ROOT" --schema "$(code_path "$schema")" stage >/dev/null || \
+    echo "⚠ Pre-commit: activity.py stage failed — the dates of last activity in the indexes may be stale (commit proceeds)" >&2
+}
+
+foundation_checks() {
+  check_skills
+}
+
+foundation_blocks() {
+  regen_tasks
+}
+
+# Run as the hook itself; sourced, the caller makes these calls where its own blocks allow.
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  foundation_checks
+  foundation_blocks
+  stage_event_stream
+  stage_catalog_sections
+  stage_activity_dates
+  record_hook_staging
+  exit 0
+fi

@@ -1,0 +1,22 @@
+# The modes a deployment picks for this skill in its extension file, under `## Settings`
+# (one ```yaml block). Read with: tools/py tools/extensions/extensions.py settings sa-night-work
+# [--department <name>] — the default, then the company's value, then the department's.
+# The contract of this file: tools/extensions/SPEC.md → Settings.
+settings:
+  plan_path:
+    description: >-
+      Where the night's plan lies, from the repository root. `{date}` — the evening's date,
+      YYYY-MM-DD — must stand once, in the file name: the plan checker takes the file name as its
+      `--name-pattern`. `{person}` — the station's person — may stand, for a deployment whose plans
+      share one folder it need not.
+    type: pattern
+    required: [date]
+    allowed: [person, date]
+    default: state/sa-night-work/{person}/night-{date}.md
+  out_of_scope:
+    description: >-
+      What the morning does with a finding outside the night's scope. `task` — a task of its
+      owner in the registry; `proposal` — a proposal in the report, and the task file only on the
+      person's yes.
+    values: [task, proposal]
+    default: task

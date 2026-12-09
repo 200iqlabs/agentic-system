@@ -1,0 +1,4 @@
+# The foundation's processes, in the shape a department lists its own under `processes` in its marker file (`box.yaml`): kebab-case names, one per process.
+# A process is a sequence of work the layer runs as one, with several skills taking part. A skill of a process is named `sa-<process>-<work>` and takes the process as its area; the standard is in `contract.md`, part 2, and the validator warns when a foundation skill's name and area disagree with this list.
+# onboarding — the one way into the system for a repository, a person and a station, and for a department's box as an argument of the same skill. `sa-onboarding` is the whole process, with the area `onboarding`; `sa-onboarding-setup` is its first step, with the same area: onboarding runs the setup skill's steps for every gap of configuration the onboarding tool finds, and `/setup` stays as the old entry to it.
+processes: [onboarding]

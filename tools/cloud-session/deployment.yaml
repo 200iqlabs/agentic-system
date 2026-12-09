@@ -1,0 +1,24 @@
+# Konfiguracja startowa repozytorium, na liście `keep` aktualizacji z szablonu. Wartości wspólne dla każdej stacji i każdej sesji w chmurze repozytorium. Czyta je tools/cloud-session/master.py wspólnym czytnikiem konfiguracji wdrożenia (tools/deployment/); zmienna podana w komentarzu przy kluczu nadpisuje wartość w jednym środowisku albo w teście. Opis: tools/cloud-session/README.md.
+
+# Zdalne repozytorium, z którego gałęzią główną sesja w chmurze się scala. Gałąź główna ma jeden dom dla wszystkich narzędzi — `main_branch` w tools/deployment/deployment.yaml; zmienna CLOUD_SESSION_BRANCH nadpisuje ją tylko dla sesji w chmurze (test, jedno środowisko).
+remote: origin                      # CLOUD_SESSION_REMOTE
+
+# Pobranie przy starcie: tyle prób, każda najwyżej tyle sekund, przerwa po pierwszej nieudanej próbie, potem podwajana, a wszystkie próby razem z przerwami mieszczą się w terminie. Termin pobrania i czas scalenia razem muszą być krótsze niż limit haka startu w .claude/settings.json, żeby skrypt sam przerwał gita i posprzątał po nim, zanim harness zabije skrypt.
+fetch_attempts: 3                   # CLOUD_SESSION_FETCH_ATTEMPTS
+fetch_timeout_seconds: 15           # CLOUD_SESSION_FETCH_TIMEOUT
+fetch_pause_seconds: 2              # CLOUD_SESSION_FETCH_PAUSE
+fetch_deadline_seconds: 30          # CLOUD_SESSION_FETCH_DEADLINE
+merge_timeout_seconds: 20           # CLOUD_SESSION_MERGE_TIMEOUT
+
+# Skrypt dziennika zdarzeń, którym hak startu zapisuje nieudane pobranie albo scalenie — ścieżka względem korzenia repozytorium sesji.
+events_append: tools/events/append.py   # CLOUD_SESSION_EVENTS_APPEND
+
+# Dowiązania ról i skilli przy starcie sesji w chmurze (tools/cloud-session/links.py): skrypt dowiązań i jego czas — krótszy niż limit haka w .claude/settings.json — role i skille, o których hak mówi wprost, gdy ich w sesji nie ma (nazwy oddzielone przecinkiem albo spacją), i instalator haków gita, który hak tylko wskazuje. Ta wersja nie ma ról agentów, więc lista ról jest pusta (wartość ze spacją: pusty wpis czytnik uznaje za brak klucza); skille to skille fundamentu, bez których sesja w chmurze nie prowadzi rejestru zadań ani wymiany zmian.
+links_script: tools/sync-skills.sh          # CLOUD_SESSION_LINKS_SCRIPT
+links_timeout_seconds: 45                   # CLOUD_SESSION_LINKS_TIMEOUT
+required_roles: " "                        # CLOUD_SESSION_REQUIRED_ROLES
+required_skills: sa-tasks sa-sync-git       # CLOUD_SESSION_REQUIRED_SKILLS
+hooks_install: tools/hooks/install.sh       # CLOUD_SESSION_HOOKS_INSTALL
+
+# Pliki śledzone, które skrypt dowiązań może zmienić w świeżym klonie (zarządzany przez niego blok w .gitignore): hak przywraca je z HEAD, gdy przed skryptem były czyste, bo zmieniony plik śledzony zatrzymuje scalanie głównej gałęzi przy starcie sesji (master.py) — bezpiecznik, nie jedyna naprawa. Nazwy oddzielone przecinkiem.
+links_restore_tracked: .gitignore           # CLOUD_SESSION_LINKS_RESTORE
