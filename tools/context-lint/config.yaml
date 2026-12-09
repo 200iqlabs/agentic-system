@@ -130,6 +130,7 @@ tool_mentions:
     tools/test_sync_skills.sh: testy wejścia narzędzia dowiązań skilli (tools/sync-skills.sh) — nie narzędzie
     tools/sync-skills.ps1: wejście narzędzia dowiązań skilli na Windows, bliźniak tools/sync-skills.sh, o którym agent wie — to samo narzędzie
     tools/common: wspólne moduły importowane przez narzędzia fundamentu — biblioteka, nie narzędzie, które agent uruchamia
+    tools/license-acceptance: haki przyjęcia licencji, które uruchamia harness, a nie agent — włączony mechanizm sam mówi o sobie agentowi przy starcie sesji, a polecenia `status` i `open` są dla osoby wdrażającej (tools/license-acceptance/README.md)
 
 # Sprawdzenie #26: pliki reguł wobec limitów narzędzi, które je wczytują. Narzędzie ucina za długi plik reguł albo przestaje dokładać tekst bez żadnego sygnału — autor sądzi, że agent dostał regułę, a agent jej nie dostał. Progi mają tu jedyny dom: skrypt, który zakłada pliki „zawsze włączone” dla narzędzi (tools/rules/autoload.py), czyta `rules_size.limits.antigravity_rule_file.max` i `rules_size.limits.codex_chain.max` stąd — nie zmieniaj nazw tych dwóch progów bez tamtego skryptu. Ucinanie bez sygnału = ERROR, zalecenie = WARN.
 #

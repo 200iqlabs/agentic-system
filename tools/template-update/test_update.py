@@ -191,6 +191,20 @@ class UpdateTest(unittest.TestCase):
         self.assert_line(out, "DIFFERS", "CLAUDE.md")
         self.assertEqual(self.read("CLAUDE.md"), "rules v1\nmy scope table\n")
 
+    def test_the_link_block_of_a_station_is_no_difference(self):
+        # tools/sync-skills.sh keeps the station's links in .gitignore; the same file around them is no DIFFERS.
+        block = ("\n# BEGIN synced-skills (auto-managed by tools/sync-skills.sh — do not edit manually)\n"
+                 "*/skills/mine\n# END synced-skills\n")
+        self.commit(self.tpl, "ignore", {".gitignore": "/inbox/*\n",
+                                         update.CONFIG_PATH: UPDATE_CONFIG + "  - .gitignore\n"})
+        self.commit(self.kb, "ignore", {".gitignore": "/inbox/*\r\n" + block})
+        code, out = self.run_update()
+        self.assertEqual(code, 0, out)
+        self.assert_no_line(out, "DIFFERS", ".gitignore")
+        self.commit(self.kb, "mine", {".gitignore": "/inbox/*\n/mine/\n" + block})
+        code, out = self.run_update()
+        self.assert_line(out, "DIFFERS", ".gitignore")
+
     # -- keep ------------------------------------------------------------------------
 
     def test_configuration_after_setup_is_never_overwritten(self):

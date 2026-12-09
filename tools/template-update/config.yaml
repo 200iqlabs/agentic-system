@@ -51,6 +51,7 @@ keep:
   - tools/cloud-session/deployment.yaml
   - tools/hooks/deployment.yaml
   - tools/task-reserve/deployment.yaml
+  - tools/license-acceptance/deployment.yaml
   - tools/context-lint/text_length.yaml
   - tools/context-lint/text_length_old.txt
   - tools/context-lint/file_size.yaml

@@ -29,6 +29,7 @@ You need git, Git LFS, Python 3.10 or newer, and Claude Code.
    tools/sync-skills.sh
    ```
 4. Open Claude Code in the repository and run `/sa-onboarding`. It talks with you first and sets up this computer along the way (`/setup` is for changing that configuration later). Along the way onboarding writes your first tasks — a two-week path through the system, a few a day; ask "what do I have today?" (or `/today`) to see them.
+5. **The licence reminder.** Until someone on a computer has been through the Basic page of the 200IQ LABS licence portal (https://licencja.200iqlabs.io/basic) - registering private use, or asking for the free approval to use Basic in a business - that page opens in their browser when they write to the agent. Work goes on either way; once they have been through it, it stops opening on that computer. The reminder sends only a random code, nothing about the computer (`tools/license-acceptance/README.md`).
 
 ## What Basic does not do
 
@@ -50,7 +51,7 @@ Basic is smaller than Pro on purpose. When you ask for one of these, the agent s
 
 200IQ LABS built this system. It deploys Pro in companies and does custom work: connecting your own systems, building your processes and agents, setting up your departments. Pro gives you work that goes on while your team is away, with a short report waiting in the morning; mistakes caught before they leave the company; agents that do one kind of work the same way every time; a system that measures itself and gets better each month; departments ready on the first day; and help from the people who built it.
 
-Write to 200IQ LABS at hello@200iqlabs.io, or visit https://200iqlabs.io. This release of Basic sends nothing to 200IQ LABS: `/update-tools` and the move to Pro only download a release.
+Write to 200IQ LABS at hello@200iqlabs.io, or visit https://200iqlabs.io. Basic sends 200IQ LABS nothing about your computer: its licence reminder sends only a random code to the licence portal, and `/update-tools` and the move to Pro only download a release.
 
 ## Moving to Pro
 
@@ -75,6 +76,6 @@ The rules core, the main rules file, the skills, the company files you start wit
 
 ## License
 
-Licensed under the PolyForm Noncommercial License 1.0.0; the licensor is 200IQ LABS P.S.A.. Without asking, you may use, copy, change and share the software for any noncommercial purpose: personal use with no commercial application (study, research, a hobby project) and use by the noncommercial organisations the licence names (charities, educational and public research institutions, government bodies and the like). Any commercial use, including use in your business and a trial in it, needs a separate licence from 200IQ LABS P.S.A.. It is free of charge once approved: request it at https://licencja.200iqlabs.io (contact: hello@200iqlabs.io). It covers work in your own business; deploying Basic for others for money needs a separate approval, on request. The full text is in `LICENSE.md` and is what binds. Code in `tools/_vendor/` is third-party code under its own licenses, which this license does not cover.
+Licensed by 200IQ LABS P.S.A. under the PolyForm Noncommercial License 1.0.0. Without asking, you may use, copy, change and share the software for any noncommercial purpose: personal use with no commercial application (study, research, a hobby project) and use by the noncommercial organisations the licence names (charities, educational and public research institutions, government bodies and the like). Any commercial use, including use in your business and a trial in it, needs a separate licence from the licensor. It is free of charge once approved: request it at https://licencja.200iqlabs.io (contact: hello@200iqlabs.io). It covers work in your own business; deploying Basic for others for money needs a separate approval, on request. The full text is in `LICENSE.md` and is what binds. Code in `tools/_vendor/` is third-party code under its own licenses, which this license does not cover.
 
 Source: https://github.com/200iqlabs/agentic-system.git

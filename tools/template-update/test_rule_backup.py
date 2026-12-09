@@ -3,7 +3,9 @@ file before the merged store is written — one file per run, none when nothing 
 
     tools/py -m unittest tools/template-update/test_rule_backup.py
 """
+import contextlib
 import datetime as dt
+import io
 import os
 import sys
 import tempfile
@@ -134,6 +136,28 @@ class UpdateKeepsTest(unittest.TestCase):
         self.commit(self.kb, "update 2")
         code, out = self.run_update()
         self.assertNotIn(rule_backup.FOLDER, out)
+
+    def test_a_rollback_takes_the_backup_away_with_the_update(self):
+        # `--apply` writes the backup after it opens the restore point; the point still names it, as a file the update
+        # left uncommitted, so the rollback drops it and gives back the store the backup was made from.
+        base.git(self.kb, "config", "core.autocrlf", "false")
+        self.commit(self.kb, "signal", {"rules.yaml": with_last(base.store(("a", "Rule a.", 2, "From a."), B),
+                                                                "a", "Again on 1.12.")})
+        self.commit(self.tpl, "release 2", {"rules.yaml": base.store(("a", "Rule a, sharper.", 1, "From a."), B)})
+        before = self.read("rules.yaml")
+        code, out = self.run_update("--apply")
+        self.assertEqual(code, 0, out)
+        [kept] = self.backups()
+        rel = kept.relative_to(self.kb).as_posix()
+        self.assertIn(rel, update.read_restore_points(self.kb)[-1]["written"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = update.main(["--target", str(self.kb), "--rollback", "--apply"])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn(f"DROP    {rel}", out.getvalue())
+        self.assertEqual(self.backups(), [])
+        self.assertEqual(self.read("rules.yaml"), before)
+        self.assertEqual(base.git(self.kb, "status", "--porcelain", "--untracked-files=all").strip(), "")
 
     def test_a_merge_that_carries_everything_writes_no_backup(self):
         self.commit(self.kb, "counter", {"rules.yaml": base.store(("a", "Rule a.", 3, "From a. Again."), B)})

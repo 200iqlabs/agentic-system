@@ -1,5 +1,5 @@
 {
-  "description": "The foundation's part of the harness settings — what every repository made from the template runs at the moments of a session: at session start the link graph's one-line state (tools/context-graph/graph.py stats), the note of the hooks the session started with (tools/settings/config_guard.py snapshot), the compact views of the foundation's and the company's rule stores (tools/rules/view.py, under the deadline guard tools/hooks/deadline.py, which tells the session what did not arrive when the hook runs out of time) and the onboarding state of the station (tools/onboarding/onboarding.py session); when a skill starts or its SKILL.md is read, and beside a prompt that names a skill, the skill's accepted lessons (skills/sa-skill-creator/scripts/lesson_bank.py hook), the company's and departments' extension files (tools/extensions/extensions.py hook) and the onboarding hint (tools/onboarding/onboarding.py hook); and when a settings file changes during a session, the settings guard (tools/settings/config_guard.py check), which keeps the hooks the session started with. Generated into .claude/settings.json by tools/settings/settings.py build; never edit the block there by hand.",
+  "description": "The foundation's part of the harness settings — what every repository made from the template runs at the moments of a session: at session start the link graph's one-line state (tools/context-graph/graph.py stats), the note of the hooks the session started with (tools/settings/config_guard.py snapshot), the compact views of the foundation's and the company's rule stores (tools/rules/view.py, under the deadline guard tools/hooks/deadline.py, which tells the session what did not arrive when the hook runs out of time) and the onboarding state of the station (tools/onboarding/onboarding.py session); when a skill starts or its SKILL.md is read, and beside a prompt that names a skill, the skill's accepted lessons (skills/sa-skill-creator/scripts/lesson_bank.py hook), the company's and departments' extension files (tools/extensions/extensions.py hook) and the onboarding hint (tools/onboarding/onboarding.py hook); when a settings file changes during a session, the settings guard (tools/settings/config_guard.py check), which keeps the hooks the session started with; and the licence reminder (tools/license-acceptance/acceptance.py) at every prompt a person types and at session start, off unless tools/license-acceptance/deployment.yaml says `enabled: true` - while it is off, a shell filter in each entry starts no interpreter. Generated into .claude/settings.json by tools/settings/settings.py build; never edit the block there by hand.",
   "hooks": {
     "SessionStart": [
       {
@@ -45,6 +45,15 @@
             "type": "command",
             "command": "TOOLS_PY_REMEMBER=1 \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/hooks/deadline.py\" --budget 10 --what 'stan onboardingu tej stacji (braki setupu, bloków i pudełek)' --manual 'tools/py tools/onboarding/onboarding.py gaps' -- \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/onboarding/onboarding.py\" --root \"${CLAUDE_PROJECT_DIR:-.}\" session",
             "timeout": 13
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -qE '^enabled:.*true' \"${CLAUDE_PROJECT_DIR:-.}\"/tools/license-acceptance/deployment.yaml 2>/dev/null || { cat >/dev/null; exit 0; }; [ \"${CLAUDE_CODE_REMOTE:-}\" = true ] && { cat >/dev/null; exit 0; }; TOOLS_PY_REMEMBER=1 \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/license-acceptance/acceptance.py\" session-start; exit 0",
+            "timeout": 10
           }
         ]
       }
@@ -124,6 +133,15 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/onboarding/onboarding.py\" --root \"${CLAUDE_PROJECT_DIR:-.}\" session",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -qE '^enabled:.*true' \"${CLAUDE_PROJECT_DIR:-.}\"/tools/license-acceptance/deployment.yaml 2>/dev/null || { cat >/dev/null; exit 0; }; [ \"${CLAUDE_CODE_REMOTE:-}\" = true ] && { cat >/dev/null; exit 0; }; \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/license-acceptance/acceptance.py\" prompt; exit 0",
             "timeout": 10
           }
         ]

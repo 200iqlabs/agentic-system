@@ -14,7 +14,7 @@ The boundary is a **generated block**: written from sources, fenced by a marker,
 
 | File | What it is | Whose |
 |---|---|---|
-| `foundation.json` | the foundation's source: what every repository made from the template runs at session start (the link graph's state, the rule store views, the onboarding state), when a skill starts or its `SKILL.md` is read and beside a prompt (the skill's lessons, the extension files, the onboarding hint), and when a settings file changes during a session (the settings guard, below) | the template's — replaced by `/update-tools` |
+| `foundation.json` | the foundation's source: what every repository made from the template runs at session start (the link graph's state, the rule store views, the onboarding state), when a skill starts or its `SKILL.md` is read and beside a prompt (the skill's lessons, the extension files, the onboarding hint), and when a settings file changes during a session (the settings guard, below); and, where the deployment switches it on, the licence reminder at a prompt a person types and at session start ([`../license-acceptance/`](../license-acceptance/README.md); a shell filter ends each hook without starting Python while the switch is off) | the template's — replaced by `/update-tools` |
 | `config.yaml` | which sources make the block, in order, and which settings file it goes into | yours — on the `keep` list, never overwritten |
 | `settings.py` | `build` writes the block, `check` reports it | the template's |
 | `probe.py` | asks the harness itself whether it still runs the hooks of the file | the template's |

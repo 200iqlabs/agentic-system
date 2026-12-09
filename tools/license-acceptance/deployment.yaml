@@ -1,0 +1,10 @@
+# The licence reminder of this repository - read by tools/license-acceptance/acceptance.py and by the shell filter at
+# the start of its hook entries (tools/settings/foundation.json). On the `keep` list of the update: once it is in your
+# repository, `/update-tools` never overwrites it. What the reminder does and what it sends:
+# tools/license-acceptance/README.md.
+
+# `true` (exactly so, lower case, no quotes) switches the reminder on; empty switches it off.
+enabled: true
+
+# `basic` - the reminder of the Basic edition: the Basic page of the licence portal, nothing about your computer.
+edition: basic

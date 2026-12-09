@@ -15,6 +15,10 @@ update to, e.g. `tools/tasks`): $ARGUMENTS
    tools/py tools/template-update/update.py --only <paths>      # when an argument was given
    ```
 
+   **The plan opens with *Previous update not finished*** — the last update was written and
+   not committed, or stopped half-way. Tell the user, and finish it first: commit it (step 6)
+   or roll it back (*Rolling back* below). Do not take a new update over it.
+
    **The script is missing** (`tools/template-update/update.py` does not exist) — this
    repository predates the tool. Clone the template next to it and run the script from
    there with `--target .`, as in `tools/template-update/README.md` → *A repository that
@@ -40,6 +44,9 @@ update to, e.g. `tools/tasks`): $ARGUMENTS
    change:
    - **The hook installer changed** — run `bash tools/hooks/install.sh`. If it refuses,
      show the user its message: it names a hook or a directory another tool owns.
+   - **Skills changed** — run `bash tools/sync-skills.sh`: the harness sees them
+     through links (or copies) in `.claude/` that git does not track. Tell the user that
+     every other station runs it too after it pulls.
    - **`tools/settings/foundation.json` changed** — the hooks the foundation runs at the
      moments of a session changed, and `.claude/settings.json` still holds the old ones
      (the linter reports the block as `stale`). Run
@@ -82,6 +89,27 @@ update to, e.g. `tools/tasks`): $ARGUMENTS
    Ask before committing. The hook refuses again — show its message as it is; never commit
    with `--no-verify`. This command never moves the repository to Pro: that move has a script
    of its own (`FOUNDATION.md` → *About This Version — Basic*).
+
+## Rolling back
+
+When the user wants the last update undone — a new error after it, a step that broke, or the
+plan says *Previous update not finished* (`tools/template-update/README.md` → *Rolling back an
+update*):
+
+1. **Show what returns** — `tools/py tools/template-update/update.py --rollback` (Bash tool).
+   Explain it in the user's language: the files that go back (`RESTORE`), the ones the update
+   brought and that go (`DROP`), and the ones that changed since and stay as they are
+   (`LEAVE` — their own work). A `RESTORE` marked *changed after the update too* loses that
+   later change: name it. **Ask whether to roll back.**
+2. **Write it** — the same command with `--apply`. It refuses on a station other than the
+   update station, like the update.
+3. **The steps the report names** — the hook installer and `bash tools/sync-skills.sh`: as in
+   step 4, asking before each.
+4. **Commit** the rollback as one commit with the system scope, naming the release it rolls
+   back — ask first, as in step 6; the hook may ask for consent the same way. When the report
+   says the update was never committed, there is nothing to commit.
+5. **Tell the vendor's support** what went wrong: a rollback means the release did not work
+   here.
 
 ## What this command does not do
 

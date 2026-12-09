@@ -33,7 +33,7 @@
     "groups": [
       {
         "event": "SessionStart",
-        "count": 5
+        "count": 6
       },
       {
         "event": "PostToolUse",
@@ -41,7 +41,7 @@
       },
       {
         "event": "UserPromptSubmit",
-        "count": 4
+        "count": 5
       },
       {
         "event": "ConfigChange",
@@ -49,7 +49,7 @@
       }
     ],
     "keys": [],
-    "sha256": "998f1e936dcb0725fe8b77fbc595e422d00c808e50ddfd9a0bcc037da4cfcd43"
+    "sha256": "0d88789aa3e82606638e3346e6368c5a4245d2e676c1b16758d7f03116e41326"
   },
   "hooks": {
     "SessionStart": [
@@ -96,6 +96,15 @@
             "type": "command",
             "command": "TOOLS_PY_REMEMBER=1 \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/hooks/deadline.py\" --budget 10 --what 'stan onboardingu tej stacji (braki setupu, bloków i pudełek)' --manual 'tools/py tools/onboarding/onboarding.py gaps' -- \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/onboarding/onboarding.py\" --root \"${CLAUDE_PROJECT_DIR:-.}\" session",
             "timeout": 13
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -qE '^enabled:.*true' \"${CLAUDE_PROJECT_DIR:-.}\"/tools/license-acceptance/deployment.yaml 2>/dev/null || { cat >/dev/null; exit 0; }; [ \"${CLAUDE_CODE_REMOTE:-}\" = true ] && { cat >/dev/null; exit 0; }; TOOLS_PY_REMEMBER=1 \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/license-acceptance/acceptance.py\" session-start; exit 0",
+            "timeout": 10
           }
         ]
       }
@@ -175,6 +184,15 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/onboarding/onboarding.py\" --root \"${CLAUDE_PROJECT_DIR:-.}\" session",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -qE '^enabled:.*true' \"${CLAUDE_PROJECT_DIR:-.}\"/tools/license-acceptance/deployment.yaml 2>/dev/null || { cat >/dev/null; exit 0; }; [ \"${CLAUDE_CODE_REMOTE:-}\" = true ] && { cat >/dev/null; exit 0; }; \"${CLAUDE_PROJECT_DIR:-.}/tools/py\" \"${CLAUDE_PROJECT_DIR:-.}/tools/license-acceptance/acceptance.py\" prompt; exit 0",
             "timeout": 10
           }
         ]

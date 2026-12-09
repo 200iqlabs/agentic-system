@@ -86,7 +86,7 @@ The station is named when the deployment starts. When it is gone for good, chang
 | A template entry is not a regular file — a symbolic link, a submodule | `SKIP` — judged by git's mode, so a link cloned as a plain file is still not copied |
 | A tool file was changed here after the last update and the template changed it too | `CONFLICT` — nothing written; merge by hand |
 | A file in `tools/` that the template never had | `LOCAL` — left alone |
-| `CLAUDE.md` or `.gitignore` differs from the template's | `DIFFERS` — reported for review, never written |
+| `CLAUDE.md` or `.gitignore` differs from the template's | `DIFFERS` — reported for review, never written. Line endings, blank lines and a block a station's tool keeps in the file — the links `tools/sync-skills.sh` writes into `.gitignore` between `# BEGIN … (auto-managed …)` and `# END …` — are no difference (gap L15) |
 | Your `.gitattributes` lacks a line the template's has | `APPEND` — added at the end; your own lines are never changed or reordered |
 | Your `.gitattributes` sets the same pattern with other attributes (`tools/py -text`) | `DIFFERS` — yours kept, the template's line not appended |
 | A file the template's `.gitattributes` pins to LF is checked out here with CRLF | `UPDATE` — *line endings CRLF → LF*; anywhere else CRLF alone is no change |
@@ -184,13 +184,16 @@ The first update brings this tool along; from then on it is `/update-tools`.
 1. **The lesson bank of a foundation skill that arrived** — `lesson_bank.py init`, as the build of a client's repository does it; a foundation skill's bank lies in `lessons/` and appears with its first lesson. Banks already there are never written.
 2. **The settings block** — `tools/settings/settings.py build`, when a file under `tools/settings/` changed: new hooks of the foundation reach your sessions only through it.
 
-Commit the update with what the steps and the migrations wrote. Then:
+Commit the update with what the steps and the migrations wrote. Then the steps the report names for this station — shown with their commands and never run by the update, because each writes outside what git tracks or a file that is yours (gaps N2, N3 and L12 of the update tests); every other station takes the first two after it pulls:
 
 - **Hook installer changed** — the report asks you to run `bash tools/hooks/install.sh`
   again. A change to a hook itself needs nothing: the installed hook runs
   `tools/hooks/pre-commit` from the working tree being committed. The first update that
   brings this installer asks too, and the re-run replaces the link or copy an older
   installer left in `.git/hooks`.
+- **Skills changed** — run `bash tools/sync-skills.sh`: the harness sees skills through links (on Windows without developer mode, copies) the script keeps in `.claude/`, which git does not track.
+
+The report closes on the commands that roll the update back ([below](#rolling-back-an-update)). The rest of what it hands back:
 - **`KEEP` with keys you lack** — a new version of a tool may read a new setting. Compare
   the two versions and copy over the keys you want; the tool keeps working on its
   defaults until you do.
@@ -202,11 +205,42 @@ Commit the update with what the steps and the migrations wrote. Then:
 - Run `/lint` and the task generator (`tools/py tools/tasks/regen.py`) — both should report
   what they did before the update.
 
+**An update written and not committed** is unfinished: the next plan opens with *Previous update not finished* — commit it or roll it back before taking another (gap L17). So does an update that stopped half-way through its write: its restore point says it never finished.
+
+## Rolling back an update
+
+```bash
+tools/py tools/template-update/update.py --rollback            # what returns — writes nothing
+tools/py tools/template-update/update.py --rollback --apply    # write it
+```
+
+Every file the last update changed goes back to what it was at the commit the update started from, in the working tree and the index, ready for one commit; a second plan of the update then shows what the first one showed (gap L18 of the update tests of 24.10.2026). Nothing is fetched, so it works with no access to the repository of releases.
+
+- **The restore point.** Right before its first write `--apply` keeps, in this clone's git directory (`.git/template-update/restore-points.json` — never committed, so every clone has its own): the commit checked out and what was uncommitted then. Once the write and its steps are done, it adds every file the update changed, with the content the update left. Those files are the ones its plan wrote plus every one that became uncommitted. The plan is named outright because git can miss a file rewritten to the same length within the second git last read it. A rollback uses the point up.
+- **An update an older script wrote** kept no restore point — the first update to a release that brings this script is one. Its start is found in the history of `synced.json`: not committed yet — the commit checked out; committed — the parent of the commit that first recorded the release. When that record goes back to the installation there is nothing before it, and the rollback stops.
+- **What is the update's** comes from the most exact source there is:
+  - **with a finished restore point**, only the files it names;
+  - **without one** (an update an older script wrote), the update's files come from five sources:
+    - the files its record (`synced.json`) took in or let go;
+    - the files changed by the commits that carry that record;
+    - while the update is not committed, a file under the foundation paths that is in no commit — untracked, or only staged by a commit the hook refused — written within five seconds of that run — the configuration a tool ships, which the update adds where it is missing and never records. Once the update is committed, the commit names that file and file times say nothing: a checkout sets them;
+    - the few files an update writes outside the record (`synced.json`, `rules.yaml`, `.gitattributes`, `.foundation/`, `.claude/settings.json`);
+    - a new lesson bank.
+  - **for an update that stopped half-way**, which left neither, whatever changed since under the foundation paths and those few files.
+
+  Each file of the update is `RESTORE` (back to its old content) or `DROP` (the update brought it). It is compared by content, and written anew, so git's cache of file times cannot hide one. Before the first write every one of them is checked as the update checks its own: a link or a junction on the way — which would carry the write or the removal outside the repository — stops the rollback with nothing written.
+- **What is not:** any other file changed since — your work after the update, a tool of your own added under `tools/` — is `LEAVE`, left as it is. The events ledger and the session register are never rolled back, not even the consent given for the update. A file of the update that is no longer as the update left it, committed or not, is rolled back with that change, and the plan says so: *changed after the update too*. What the update left is known from its restore point, else from its record; a file in neither counts as changed when a commit after the one carrying the record touched it.
+- **After it:** the report names the steps this station owes the files that changed — the hook installer and the skill links — as after an update. Commit the rollback as one commit with the system scope; when the update was never committed, there is nothing to commit.
+- **One station rolls back**, the update station when one is named ([above](#one-station-writes-the-update)) — the rollback comes to the others with the team's changes.
+
+A file the update overwrote while it had uncommitted changes cannot come back — the update never does that, it skips such a file. A migration that an older script ran and nobody committed is not told from your own work: its files are `LEAVE`, and the plan lists them.
+
 ## Options
 
 | Option | Meaning |
 |---|---|
 | `--apply` | Write the plan. Without it nothing is written |
+| `--rollback` | Show how the last update goes back; with `--apply`, write it ([above](#rolling-back-an-update)) |
 | `--only PATH…` | Limit the run to these files or directories |
 | `--source URL\|PATH` | Template repository (default: `source` in `config.yaml`) |
 | `--ref REV` | Branch, tag or commit (default: `ref` in `config.yaml`, else `main`) |

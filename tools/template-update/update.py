@@ -41,9 +41,14 @@ Five properties are deliberate:
                in the same directories are never touched.
   selective    `--only <path>` limits the run to the given files or directories.
 
+Before its first write `--apply` keeps a restore point in this clone's git directory, and `--rollback` returns every
+file the last update changed to what it was before — an update an older script wrote, which kept no restore point, is
+found from the history of `synced.json`. Like the update, the rollback shows its plan first and writes with `--apply`.
+
 Usage:
     tools/py tools/template-update/update.py                       # plan, write nothing
     tools/py tools/template-update/update.py --apply               # write
+    tools/py tools/template-update/update.py --rollback [--apply]  # back to before the last update
     tools/py tools/template-update/update.py --only tools/tasks
     tools/py tools/template-update/update.py --source ../kb-template --ref main
 
@@ -133,6 +138,25 @@ MIGRATION_TIMEOUT = 600  # seconds for one run of one migration
 # Never a migration's to write: git itself, the update's own record, and the history — the events ledger and
 # the session register are rewritten under new names only by a person's own command.
 MIGRATION_OFF_LIMITS = (".git/", STATE_PATH, "events/", "sessions/")
+# The restore point `--apply` keeps right before its first write — the commit the update starts from, what was
+# uncommitted then and, once the write and its steps are done, every file the update changed. It lies in this clone's
+# git directory, never in the tree: nothing to commit, and another clone keeps its own (gap L18 of the update tests of
+# 24.10.2026). `--rollback` reads it; an update written by an older script that kept none is found from
+# the history of `synced.json` instead.
+RESTORE_POINTS = "template-update/restore-points.json"
+RESTORE_POINTS_KEPT = 10
+UPDATE_RUN_SLACK = 5  # seconds around one update's writes, for an untracked file its record does not name
+# Written by an update outside the foundation paths: the merged rule store, the lines of `.gitattributes`, and what the
+# steps after the write rebuild — the deployment's self-description and the settings block.
+UPDATE_ALSO_WRITES = (STATE_PATH, RULE_STORE, ATTRIBUTES, ".foundation/", ".claude/settings.json")
+# The lesson banks: an update only ever creates one, for a foundation skill that arrived — never writes one that is there.
+LESSON_BANKS = "lessons/"
+# History is never rolled back — not the events ledger, not the session register, not the consent given for the update.
+NEVER_ROLLED_BACK = ("events/", "sessions/")
+# Steps this station owes the files an update or a rollback changed, shown with their commands, never run: each writes
+# outside what git tracks, or a file that is the person's (gaps N2, N3 and L12 of the update tests).
+SYNC_SKILLS = "tools/sync-skills.sh"
+LINKED = ("skills/", "tools/skill-links/", SYNC_SKILLS)
 
 LINK_NOTE = "a link (symbolic link or junction) on the way here — not followed, nothing written"
 UNCOMMITTED_NOTE = ("uncommitted changes, or an untracked or ignored file, here — commit, "
@@ -1042,9 +1066,22 @@ def build_plan(kb: Path, tpl: Path, tpl_files, settings, state, only, rule_base=
     if not only:
         for path in settings["compare"]:
             mine, theirs = kb / path, tpl / path
-            if theirs.is_file() and (not mine.is_file() or not same(mine, theirs)):
+            if theirs.is_file() and (not mine.is_file() or compared(mine) != compared(theirs)):
                 plan.add("DIFFERS", path, "the template's version differs — review it, never written")
     return plan
+
+
+# A block a station's tool keeps in a compared file — `tools/sync-skills.sh` writes the station's links into
+# `.gitignore` between `# BEGIN <name> (auto-managed …)` and `# END <name>` — is the station's, not a difference from
+# the template; without this every plan shows `DIFFERS .gitignore` (gap L15 of the update tests of 24.10.2026).
+MANAGED_BLOCK = re.compile(r"^# BEGIN (\S+) \(auto-managed\b[^\n]*\n.*?^# END \1[ \t]*$\n?", re.M | re.S)
+
+
+def compared(path: Path) -> list[str]:
+    """A compared file as the comparison reads it: line endings, trailing spaces and blank lines aside, and without
+    the blocks a station's tool keeps in it."""
+    text = MANAGED_BLOCK.sub("", normalized(path.read_bytes()).decode("utf-8", "replace"))
+    return [line.rstrip() for line in text.split("\n") if line.strip()]
 
 
 # -- migrations of the client's files ----------------------------------------------------
@@ -1448,6 +1485,416 @@ def report(plan: Plan):
     print(f"\nPlan: {counts or 'nothing to do — the tools match the template'}.")
 
 
+def station_steps(kb: Path, touched) -> list[str]:
+    """What this station still owes the files an update or a rollback changed, each line with its command; none is run
+    here. The hook installer and the links (or copies) of skills in `.claude/` live outside what git tracks,
+    so every station takes them on its own. Each script is the repository's own, and its step is left out when the
+    script is not here."""
+    lines = []
+    touched = set(touched)
+    if HOOK_INSTALLER in touched:
+        lines.append(f"The hook installer changed: run `bash {HOOK_INSTALLER}` again. A change "
+                     "to a hook itself needs nothing — the installed hook runs the file of the "
+                     "working tree being committed.")
+    if (kb / SYNC_SKILLS).is_file() and any(under(p, LINKED) for p in touched):
+        lines.append(f"Skills changed: run `bash {SYNC_SKILLS}` — this station's harness sees them through the "
+                     "links (or copies) the script keeps in .claude/, which git does not track; every other station "
+                     "runs it after it pulls.")
+    return lines
+
+
+# -- restore point and rollback --------------------------------------------------------
+
+
+def restore_points_path(kb: Path) -> Path:
+    raw = git(kb, "rev-parse", "--git-path", RESTORE_POINTS).strip()
+    path = Path(raw)
+    return path if path.is_absolute() else kb / path
+
+
+def read_restore_points(kb: Path) -> list[dict]:
+    path = restore_points_path(kb)
+    if not path.is_file():
+        return []
+    try:
+        points = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise UpdateError(f"the restore points of this clone ({path}) cannot be read ({exc}) — move the file aside, "
+                          "then run again; nothing written") from None
+    if not isinstance(points, list) or not all(isinstance(p, dict) for p in points):
+        raise UpdateError(f"the restore points of this clone ({path}) are not a list of records — move the file "
+                          "aside, then run again; nothing written")
+    return points
+
+
+def write_restore_points(kb: Path, points: list[dict]) -> None:
+    path = restore_points_path(kb)
+    if not points:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(points[-RESTORE_POINTS_KEPT:], indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def head_commit(kb: Path) -> str | None:
+    """The commit checked out here, or None in a repository with no commit yet."""
+    proc = subprocess.run(["git", "-C", str(kb), "rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
+                          capture_output=True)
+    return (proc.stdout.decode("utf-8", "replace").strip() or None) if proc.returncode == 0 else None
+
+
+def is_ancestor(kb: Path, older: str, newer: str) -> bool:
+    return subprocess.run(["git", "-C", str(kb), "merge-base", "--is-ancestor", older, newer],
+                          capture_output=True).returncode == 0
+
+
+def uncommitted(kb: Path, untracked_only=False) -> set[str]:
+    """Every path whose content here differs from the commit checked out — changed, deleted or staged, and untracked
+    files git does not ignore; with `untracked_only` the untracked files alone."""
+    out = git(kb, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
+    return {e[3:] for e in out.split("\0") if len(e) >= 4 and (not untracked_only or e[:2] == "??")}
+
+
+def mark_restore_point(kb: Path, state, commit, release):
+    """The restore point, kept right before the first write; None in a repository with no commit — nothing to go
+    back to."""
+    head = head_commit(kb)
+    if head is None:
+        return None
+    point = {"head": head, "from": (state or {}).get("commit"), "from_release": (state or {}).get("release"),
+             "to": commit, "to_release": release,
+             "at": _dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+             "uncommitted_before": sorted(uncommitted(kb)), "written": None}
+    write_restore_points(kb, [*read_restore_points(kb), point])
+    return point
+
+
+def left_by_update(kb: Path, path: str):
+    """The fingerprint of a file as it lies here, or None when it is gone — what a restore point keeps of each file
+    its update wrote, so a rollback can tell a later change from the update's own content."""
+    target = kb / path
+    return fingerprint(target) if target.is_file() and not target.is_symlink() else None
+
+
+def close_restore_point(kb: Path, point, wrote=()) -> None:
+    """Once the write and its steps are done: the files this update changed — the ones its plan wrote, and every one
+    uncommitted now that was not before — each with the content the update left. The plan's files are named outright
+    because git's own view can miss one: a file rewritten to the same length within the second git last looked at it
+    reads as unchanged until something makes git read it again. Until then the point says `written: null`, and a
+    rollback reads an update that stopped half-way."""
+    if point is None:
+        return
+    before = set(point["uncommitted_before"])
+    paths = {p for p in uncommitted(kb) if p not in before} | {p for p in wrote if p not in before}
+    point["written"] = {p: left_by_update(kb, p) for p in sorted(paths)}
+    points = read_restore_points(kb)
+    for i in range(len(points) - 1, -1, -1):
+        if points[i].get("head") == point["head"] and points[i].get("at") == point["at"]:
+            points[i] = point
+            break
+    else:
+        points.append(point)
+    write_restore_points(kb, points)
+
+
+def state_at(kb: Path, rev: str):
+    """`synced.json` as the commit `rev` has it, or None."""
+    try:
+        data = json.loads(git(kb, "show", f"{rev}:{STATE_PATH}"))
+    except (UpdateError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def first_parent(kb: Path, commit: str) -> str | None:
+    proc = subprocess.run(["git", "-C", str(kb), "rev-parse", "--verify", "--quiet", f"{commit}^1"],
+                          capture_output=True)
+    return (proc.stdout.decode("utf-8", "replace").strip() or None) if proc.returncode == 0 else None
+
+
+def base_from_history(kb: Path, current: str, head: str):
+    """(commit, how) the update to `current` started from, read from the history of `synced.json` alone — the way back
+    from an update its script kept no restore point for (every script before this one). Not committed yet: the commit
+    checked out. Committed: the parent of the commit that first recorded `current`. None when that record goes back
+    to the installation."""
+    if (state_at(kb, head) or {}).get("commit") != current:
+        return head, "the update is not committed — back to the commit checked out"
+    for commit in git(kb, "log", "--format=%H", head, "--", STATE_PATH).split():
+        parent = first_parent(kb, commit)
+        if parent is None:
+            return None, "the record goes back to the installation — there is no state before it to return to"
+        if (state_at(kb, parent) or {}).get("commit") != current:
+            return parent, f"the commit before {commit[:8]}, which recorded this release"
+    return None, f"no commit here records {current[:8]}"
+
+
+@dataclass
+class Rollback:
+    base: str
+    how: str
+    current: str | None
+    release: str | None
+    restore: list[str] = field(default_factory=list)   # back to the base's content
+    drop: list[str] = field(default_factory=list)      # not in the base — removed
+    leave: list[str] = field(default_factory=list)     # changed since, not the update's — left as they are
+    later: set[str] = field(default_factory=set)       # the update's, changed after it too — that change goes as well
+    points: list[dict] = field(default_factory=list)   # the restore points this rollback consumes
+
+
+def differ_from(kb: Path, base: str, paths) -> set[str]:
+    """The paths whose content here is not what `base` holds, read from the files themselves — never from git's cache
+    of file times, which a same-length rewrite within one second slips past."""
+    paths = sorted(paths)
+    if not paths:
+        return set()
+    blobs = {}
+    for start in range(0, len(paths), 200):
+        for row in git(kb, "--literal-pathspecs", "ls-tree", "-r", "-z", base, "--", *paths[start:start + 200]).split("\0"):
+            if "\t" in row:
+                meta, path = row.split("\t", 1)
+                blobs[path] = meta.split()[2]
+    present = [p for p in paths if (kb / p).is_file() and not (kb / p).is_symlink()]
+    hashed = {}
+    if present:
+        proc = subprocess.run(["git", "-C", str(kb), "hash-object", "--stdin-paths"], input="\n".join(present) + "\n",
+                              capture_output=True, text=True, encoding="utf-8")
+        if proc.returncode == 0:
+            hashed = dict(zip(present, proc.stdout.split()))
+    return {p for p in paths if p not in hashed or hashed[p] != blobs.get(p)
+            if p in blobs or (kb / p).exists() or (kb / p).is_symlink()}
+
+
+def changed_by(kb: Path, commit: str) -> set[str]:
+    parent = first_parent(kb, commit)
+    if parent is None:
+        return set()
+    return {p for p in git(kb, "diff", "--name-only", "--no-renames", "-z", parent, commit).split("\0") if p}
+
+
+def plan_rollback(kb: Path, state) -> Rollback:
+    """What a rollback of the last update writes: every file the update changed goes back to what it was at the
+    commit the update started from. Which files are the update's is said in the body, source by source; anything else
+    that changed since is somebody's work and stays as it is."""
+    head = head_commit(kb)
+    if head is None:
+        raise UpdateError("this repository has no commit — there is nothing to roll back to")
+    current = (state or {}).get("commit")
+    live = []
+    for p in read_restore_points(kb):
+        start = p.get("head")
+        if not start or not is_ancestor(kb, start, head):
+            continue
+        if p.get("to") == current:
+            live.append(p)
+        elif p.get("from") == current and start == head and p.get("written") is None:
+            live.append(p)  # stopped before it wrote its record: an update half-way
+    halfway = [p for p in live if p.get("to") != current]
+    if halfway:
+        base, how = halfway[-1]["head"], "the restore point of an update that stopped before it finished writing"
+        live = halfway[-1:]
+        target = halfway[-1].get("to")
+    else:
+        if not current:
+            raise UpdateError(f"no update is recorded here ({STATE_PATH} is missing) — nothing to roll back")
+        target = current
+        starts = [(p["head"], "the restore point the update kept before it wrote") for p in live]
+        found, why = base_from_history(kb, current, head)
+        if found:
+            starts.append((found, why))
+        if not starts:
+            raise UpdateError(f"nothing to roll back: {why}")
+        base, how = starts[0]
+        for candidate, said in starts[1:]:
+            if is_ancestor(kb, candidate, base):
+                base, how = candidate, said
+            elif not is_ancestor(kb, base, candidate):
+                raise UpdateError(f"the restore points disagree: {base[:8]} and {candidate[:8]} lie on different "
+                                  "lines of history — nothing written; ask the vendor's support")
+    rb = Rollback(base=base, how=how, current=target,
+                  release=next((p.get("to_release") for p in live if p.get("to_release")), None)
+                  or (state or {}).get("release"), points=live)
+
+    # The update's files, from the most exact source there is. A finished restore point at the base lists every file
+    # its update wrote, with the content it left: nothing else is the update's. Without one — an update by a script
+    # that kept none — they are the files its record (`synced.json`) took in or let go since the base, the files the
+    # commits carrying that record changed, and the few an update writes outside the record. An update that stopped
+    # half-way left neither: there it is whatever changed under the foundation paths since it began.
+    exact = (not halfway and any(p["head"] == base for p in live)
+             and all(isinstance(p.get("written"), (dict, list)) for p in live))
+    known, before, left = set(), set(), {}
+    for p in live:
+        written = p.get("written") or {}
+        known |= set(written)
+        if isinstance(written, dict):
+            left.update(written)
+        before |= set(p.get("uncommitted_before") or [])
+    commits = git(kb, "rev-list", f"{base}..{head}").split() if base != head else []
+    carrying = git(kb, "rev-list", f"{base}..{head}", "--", STATE_PATH).split() if commits else []
+    touched_by = {c: changed_by(kb, c) for c in commits}
+    recorded = (state or {}).get("files", {}) if not halfway else {}
+    in_record, window = set(), None
+    if not exact and not halfway:
+        for c in carrying:
+            known |= touched_by[c]
+        was = (state_at(kb, base) or {}).get("files", {})
+        in_record = {p for p, fp in recorded.items() if was.get(p) != fp}
+        in_record |= {p for p in was if p not in recorded and not (kb / p).exists()}  # removed by the update
+        # The configuration a tool ships, which an update adds where it is missing and never records — the file is
+        # yours from then on. While the update is not committed such a file is in no commit — untracked, or only staged
+        # by a commit the hook refused — so no checkout set its file time: that time is the update's write, within the
+        # run that wrote the files the record took in, the record itself last. Once the update is committed the commit
+        # carrying the record names the file, and file times say nothing — a checkout sets them.
+        stamps = [(kb / p).stat().st_mtime for p in in_record if (kb / p).is_file()]
+        if base == head and stamps and (kb / STATE_PATH).is_file():
+            window = (min(stamps) - UPDATE_RUN_SLACK, (kb / STATE_PATH).stat().st_mtime + UPDATE_RUN_SLACK)
+    in_base = {p for p in git(kb, "ls-tree", "-r", "--name-only", "-z", base).split("\0") if p}
+    changed = {p for p in git(kb, "diff", "--name-only", "--no-renames", "-z", base, "--").split("\0") if p}
+    changed |= uncommitted(kb, untracked_only=True)
+    changed |= differ_from(kb, base, (known | in_record) - changed)
+
+    def the_updates(p):
+        if under(p, NEVER_ROLLED_BACK):
+            return False
+        if p in known or p in in_record:
+            return True
+        if exact or p in before or under(p, CLIENT_INSIDE):
+            return False
+        if under(p, LESSON_BANKS):
+            return p not in in_base
+        if halfway:
+            return under(p, FOUNDATION_ROOTS) or under(p, UPDATE_ALSO_WRITES)
+        if (window and p not in in_base and under(p, FOUNDATION_ROOTS) and (kb / p).is_file()
+                and window[0] <= (kb / p).stat().st_mtime <= window[1]):
+            return True
+        return under(p, UPDATE_ALSO_WRITES)
+
+    for p in sorted(changed):
+        if under(p, NEVER_ROLLED_BACK):
+            continue
+        if not the_updates(p):
+            rb.leave.append(p)
+            continue
+        (rb.restore if p in in_base else rb.drop).append(p)
+    # A file of the update that is no longer as the update left it was changed after it, committed or not: that
+    # change is rolled back too, and the plan says so. The content the update left is in its restore point, else in
+    # its record; a file in neither counts as changed when a commit after the one carrying the record touched it.
+    after_record = set(git(kb, "rev-list", f"{carrying[0]}..{head}").split()) if carrying else set()
+    for p in set(rb.restore) | set(rb.drop):
+        if p in left:
+            if left_by_update(kb, p) != left[p]:
+                rb.later.add(p)
+        elif p in recorded:
+            if left_by_update(kb, p) != entry(recorded[p])[0]:
+                rb.later.add(p)
+        elif any(p in touched_by[c] for c in after_record):
+            rb.later.add(p)
+    return rb
+
+
+def report_rollback(rb: Rollback) -> None:
+    to = rb.release or (rb.current or "?")[:8]
+    print(f"Rollback of the update to {to} — back to {rb.base[:8]} ({rb.how}).")
+    for word, paths in (("RESTORE", rb.restore), ("DROP", rb.drop)):
+        for p in paths:
+            note = "  — changed after the update too; that change goes as well" if p in rb.later else ""
+            print(f"  {word:<7} {p}{note}")
+    for p in rb.leave:
+        print(f"  LEAVE   {p}  — changed since, not the update's: left as it is")
+    counts = [f"{len(rb.restore)} restore", f"{len(rb.drop)} drop", f"{len(rb.leave)} leave"]
+    print(f"\nRollback: {', '.join(counts)}."
+          if rb.restore or rb.drop else "\nRollback: nothing to write — the files are as they were before the update.")
+
+
+def write_rollback(kb: Path, rb: Rollback) -> None:
+    """Every file of the rollback back to the base, in the working tree and the index — ready for one commit. The
+    attributes go first: they decide how git writes the other files."""
+    restore = sorted(rb.restore, key=lambda p: p != ATTRIBUTES)
+    for group in ([p for p in restore if p == ATTRIBUTES], [p for p in restore if p != ATTRIBUTES]):
+        for start in range(0, len(group), 200):
+            batch = group[start:start + 200]
+            # Gone first, so git writes each one: a file it takes for unchanged by its cache of file times — rewritten
+            # to the same length within a second — it would otherwise leave as it is.
+            for p in batch:
+                target = kb / p
+                if target.is_file() or target.is_symlink():
+                    target.unlink()
+            git(kb, "--literal-pathspecs", "restore", f"--source={rb.base}", "--staged", "--worktree", "--", *batch)
+    tracked = {p for p in git(kb, "ls-files", "-z").split("\0") if p}
+    gone = [p for p in rb.drop if p in tracked]
+    for start in range(0, len(gone), 200):
+        git(kb, "--literal-pathspecs", "rm", "-q", "-f", "--cached", "--ignore-unmatch", "--",
+            *gone[start:start + 200])
+    for p in rb.drop:
+        target = kb / p
+        if target.is_file() or target.is_symlink():
+            target.unlink()
+        parent = target.parent
+        while parent != kb and parent.is_dir() and not any(parent.iterdir()):
+            parent.rmdir()
+            parent = parent.parent
+    left = [p for p in read_restore_points(kb) if p not in rb.points]
+    write_restore_points(kb, left)
+
+
+def unfinished_line(kb: Path, state) -> str | None:
+    """The line a plan opens with when the previous update is not finished: its record written and not committed,
+    or a restore point of an update that stopped before it wrote its record (gap L17 of the update tests)."""
+    head = head_commit(kb)
+    if head is None:
+        return None
+    try:
+        points = read_restore_points(kb)
+    except UpdateError as exc:
+        return f"Restore points: {exc}"
+    current = (state or {}).get("commit")
+    if any(p.get("head") == head and p.get("written") is None and p.get("from") == current for p in points):
+        return ("Previous update not finished: it stopped before it wrote its record — roll it back first "
+                "(--rollback shows what returns), then take the update again.")
+    if state is not None and state_at(kb, head) != state:
+        to = state.get("release") or str(current or "?")[:8]
+        return (f"Previous update not finished: {to} is written here and not committed — commit it "
+                f"(/update-tools step 6) or roll it back (--rollback) before taking another.")
+    return None
+
+
+def run_rollback(kb: Path, args) -> int:
+    if args.only or args.source or args.ref:
+        raise UpdateError("--rollback takes none of --only, --source and --ref: it returns this repository to the "
+                          "state before its last update and fetches nothing")
+    wanted, here = update_station(kb)
+    elsewhere = bool(wanted) and wanted != here
+    rb = plan_rollback(kb, load_state(kb))
+    report_rollback(rb)
+    if not args.apply:
+        print(f"\nDry run — nothing written. --rollback --apply writes only on {wanted}, the update station."
+              if elsewhere else "\nDry run — nothing written. Run again with --rollback --apply to write.")
+        return 0
+    if elsewhere:
+        raise UpdateError(f"{DEPLOYMENT_FILE} names {wanted} as the station that writes the update, and "
+                          + (f"this one is {here}" if here else "this one names itself nowhere")
+                          + f" — nothing written. Roll the update back on {wanted}; it comes here with the team's "
+                            "changes")
+    # Checked for every file before the first write, as the update checks its own: a link or a junction on the way
+    # would carry a restore or a removal outside the repository.
+    stuck = [(p, reason) for p in (*rb.restore, *rb.drop) if (reason := blocked(kb, p))]
+    if stuck:
+        raise UpdateError("the rollback cannot write " + "; ".join(f"{p} ({reason})" for p, reason in stuck[:5])
+                          + (f" and {len(stuck) - 5} more" if len(stuck) > 5 else "")
+                          + " — the rollback wrote nothing; put back a plain folder where a link stands, then "
+                            "run again")
+    write_rollback(kb, rb)
+    if not (rb.restore or rb.drop):
+        return 0
+    head = head_commit(kb)
+    print(f"\nRolled back: {len(rb.restore) + len(rb.drop)} file(s) are as they were at {rb.base[:8]}"
+          + (" — the update was never committed, so there is nothing to commit." if rb.base == head else
+             f", staged. Commit them as one commit with the system scope, naming the rollback of "
+             f"{rb.release or 'the update'}."))
+    for line in station_steps(kb, [*rb.restore, *rb.drop]):
+        print(line)
+    return 0
+
+
 # -- main ------------------------------------------------------------------------------
 
 
@@ -1505,8 +1952,13 @@ def fetch(source, ref, into: Path):
 
 def run(args):
     kb = resolve_target(args.target)
+    if args.rollback:
+        return run_rollback(kb, args)
     local = load_config(kb, "this repository")
     state = load_state(kb)
+    unfinished = unfinished_line(kb, state)
+    if unfinished:
+        print(unfinished + "\n")
     source = args.source or local.get("source") or DEFAULT_SOURCE
     ref = args.ref or local.get("ref") or DEFAULT_REF
     only = args.only or []
@@ -1570,7 +2022,14 @@ def run(args):
                               + " — nothing written: under the new tools your files would stay in the old shape. "
                                 "Fix what the plan names, then run again")
 
-        recorded, chmod = apply(kb, tpl, tpl_files, plan, settings, state, only, commit, source, ref, release)
+        preflight(kb, plan, settings)
+        point = mark_restore_point(kb, state, commit, release)
+        try:
+            recorded, chmod = apply(kb, tpl, tpl_files, plan, settings, state, only, commit, source, ref, release)
+        except UpdateError:  # raised before the first write: there is nothing to go back from
+            if point is not None:
+                write_restore_points(kb, [p for p in read_restore_points(kb) if p != point])
+            raise
         print(f"\nApplied. {STATE_PATH} records {recorded} template files — commit it "
               "together with the update.")
         if plan.backup_file:
@@ -1581,6 +2040,7 @@ def run(args):
             failed += write_migrations(kb, tpl, plan)
         print("After the update:")
         failed += after_apply(kb, plan)
+        close_restore_point(kb, point, [STATE_PATH, *(i.path for i in plan.items if i.action in (*WRITES, "MIGRATE"))])
         rewritten = " and the files the migrations rewrote" if plan.of("MIGRATE") else ""
         print(f"Commit the update with what these steps wrote (lessons/, .claude/settings.json, .foundation/){rewritten}."
               if not failed else "A step failed — the files are updated; run the step named above, then commit.")
@@ -1591,10 +2051,8 @@ def run(args):
                 if paths:
                     print(f"  git add --chmod={flag} {' '.join(paths)}")
         touched = [i.path for i in plan.items if i.action in ("ADD", "UPDATE", "REMOVE")]
-        if HOOK_INSTALLER in touched:
-            print(f"The hook installer changed: run `bash {HOOK_INSTALLER}` again. A change "
-                  "to a hook itself needs nothing — the installed hook runs the file of the "
-                  "working tree being committed.")
+        for line in station_steps(kb, touched):
+            print(line)
         if plan.of("MERGE"):
             print(f"{RULE_STORE} was merged: the release's rules with the counters raised here. A rule "
                   "named in the plan as only here belongs in company/rules.yaml — move it there.")
@@ -1603,6 +2061,9 @@ def run(args):
                   "that pulls them keeps the files it has already checked out as they are: run "
                   "the update there too, and its plan rewrites the template's files these lines "
                   "pin to LF.")
+        if point is not None:
+            print(f"To go back to {point['head'][:8]}, the commit this update started from: --rollback shows what "
+                  "returns, --rollback --apply writes it.")
         return 0
 
 
@@ -1614,6 +2075,8 @@ def main(argv=None):
     ap.add_argument("--target", help="knowledge base to update (default: the repository you are in)")
     ap.add_argument("--only", nargs="+", metavar="PATH", help="limit the run to these files or directories")
     ap.add_argument("--apply", action="store_true", help="write the changes (default: show the plan only)")
+    ap.add_argument("--rollback", action="store_true",
+                    help="return the files of the last update to what they were before it (with --apply: write it)")
     args = ap.parse_args(argv)
     try:
         return run(args)
